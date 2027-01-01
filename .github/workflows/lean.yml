@@ -65,6 +65,24 @@ jobs:
           bash lean/check.sh
           git diff --exit-code -- lean/lean-toolchain lean/lake-manifest.json
 
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - name: Check formatting, lint and test the crate
+        env: *comparison
+        run: |
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             git diff --quiet --no-renames "$BASE" HEAD -- '*.rs' Cargo.toml Cargo.lock .cargo/ 'rust-toolchain*' .github/workflows/lean.yml; then
+            echo "Rust inputs are unchanged." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
   aeneas:
     name: Aeneas
     runs-on: ubuntu-24.04
