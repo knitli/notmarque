@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # GitHub-hosted Linux x86_64. The upstream release bundles its matching Charon
-# and prebuilt Lean modules. Only fetch the Mathlib imports they need.
+# and prebuilt Lean modules. Fetch only the dependencies they import.
 set -euo pipefail
 dest=${1:?provide an empty installation directory}
 release=nightly-2026.12.11-0a8562f
@@ -20,9 +20,12 @@ rm "$dest/tools.tar.gz"
 rustup toolchain install nightly-2026-11-25 --profile minimal --component rustc-dev --no-self-update
 cd "$dest/backends/lean"
 test -s .lake/build/lib/lean/Aeneas.olean
+# Some dependencies (notably Batteries.Data.BitVec.Lemmas) are imported
+# directly, outside the transitive closure of the Mathlib imports.
 mapfile -t modules < <(
-  grep -rhE '^[[:space:]]*(public |meta |private )*import ' Aeneas AeneasMeta --include='*.lean' |
-    grep -oE 'Mathlib(\.[[:alnum:]_]+)+' | sort -u
+  grep -rhE '^[[:space:]]*(public |meta |private )*import ' Aeneas*.lean Aeneas AeneasMeta --include='*.lean' |
+    grep -oE '\b(Mathlib|Batteries|Aesop|Qq|Plausible|ProofWidgets|ImportGraph|LeanSearchClient|Cli)(\.[[:alnum:]_]+)*' |
+    sort -u
 )
 (( ${#modules[@]} > 0 ))
 lake exe cache get "${modules[@]}"
