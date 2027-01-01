@@ -1,0 +1,64 @@
+name: Lean
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lean-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lean checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Keep one stable status even when only docs or downstream consumers change.
+      - name: Check for changes to the specification or its tests
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
+             git diff --quiet --no-renames "$BASE" HEAD -- lean/ fixtures/ .github/workflows/lean.yml; then
+            echo "Lean and its reference fixtures are unchanged." >> "$GITHUB_STEP_SUMMARY"
+            echo "verify=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "verify=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the pinned Lean toolchain
+        if: steps.scope.outputs.verify == 'true'
+        env:
+          LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+        run: |
+          toolchain=$(<lean/lean-toolchain)
+          [[ "$toolchain" =~ ^leanprover/lean4:v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
+          version=${BASH_REMATCH[1]}
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/leanprover/lean4/releases/download/v$version/lean-$version-linux.tar.zst" \
+            --output lean.tar.zst
+          echo "$LEAN_SHA256  lean.tar.zst" | sha256sum --check -
+          mkdir lean
+          tar --zstd -xf lean.tar.zst --strip-components=1 -C lean
+          rm lean.tar.zst
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+
+      - name: Build, audit, compare fixtures and replay proofs
+        if: steps.scope.outputs.verify == 'true'
+        run: |
+          bash lean/check.sh
+          git diff --exit-code -- lean/lean-toolchain lean/lake-manifest.json

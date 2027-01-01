@@ -1,0 +1,6 @@
+name = "notmarque"
+version = "0.1.0"
+defaultTargets = ["Marque"]
+
+[[lean_lib]]
+name = "Marque"
