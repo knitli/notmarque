@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -28,7 +29,7 @@ jobs:
       # Keep one stable status even when only docs or downstream consumers change.
       - name: Check for changes to the specification or its tests
         id: scope
-        env:
+        env: &comparison
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
@@ -39,7 +40,8 @@ jobs:
             echo "verify=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install the pinned Lean toolchain
+      - &install-lean
+        name: Install the pinned Lean toolchain
         if: steps.scope.outputs.verify == 'true'
         env:
           LEAN_SHA256: 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
@@ -62,3 +64,35 @@ jobs:
         run: |
           bash lean/check.sh
           git diff --exit-code -- lean/lean-toolchain lean/lake-manifest.json
+
+  aeneas:
+    name: Aeneas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - name: Select Rust proofs or toolchain smoke test
+        id: scope
+        env: *comparison
+        run: |
+          bash aeneas/test-scope.sh
+          mode=$(bash aeneas/scope.sh "$BASE")
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          case "$mode" in
+            skip) echo "Aeneas inputs are unchanged." >> "$GITHUB_STEP_SUMMARY" ;;
+            smoke|proof) echo "verify=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+
+      - *install-lean
+      - name: Install Aeneas, Charon and the Lean backend
+        if: steps.scope.outputs.verify == 'true'
+        run: bash aeneas/install.sh "$RUNNER_TEMP/aeneas"
+
+      - name: Smoke test only — prove a temporary Rust function and reject a mutation
+        if: steps.scope.outputs.mode == 'smoke'
+        run: bash aeneas/check.sh "$RUNNER_TEMP/aeneas" smoke
+
+      - name: Extract registered Rust functions and check their Lean proofs
+        if: steps.scope.outputs.mode == 'proof'
+        run: bash aeneas/check.sh "$RUNNER_TEMP/aeneas" proof

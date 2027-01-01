@@ -22,7 +22,9 @@ Use [elan](https://github.com/leanprover/elan) or install the exact Lean release
 bash lean/check.sh
 ```
 
-The [Lean checks workflow](.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually. The proofs describe the model. A Rust implementation will need to demonstrate conformance separately.
+The [Lean checks workflow](.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually.
+
+The separate [Aeneas job](aeneas/README.md) checks the Rust-to-Lean toolchain with a temporary function until the first production proof is registered. Its job summary distinguishes the smoke test from proofs about library code.
 
 ## License
 
