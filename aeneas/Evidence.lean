@@ -23,7 +23,7 @@ theorem refines :
   constructor
   · rintro ⟨a, d⟩ ⟨b, e⟩
     cases a <;> cases d <;> cases b <;> cases e <;>
-      simp only [Extracted.Label.follow, Aeneas.Std.bind_tc_ok, rustLabel, rustAlignment,
-        rustDerivation, Marque.Label.follow, Marque.Alignment.follow, Marque.Derivation.follow]
+      simp [Extracted.Label.follow, rustLabel, rustAlignment, rustDerivation,
+        Marque.Label.follow, Marque.Alignment.follow, Marque.Derivation.follow]
   · rintro ⟨a, d⟩
     cases a <;> cases d <;> rfl
