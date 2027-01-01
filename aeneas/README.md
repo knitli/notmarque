@@ -10,14 +10,16 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 - With production bindings, changes to `lean/Marque.lean` or `lean/Marque/` also recheck every binding. A helper change can affect an entry point in another file.
 - Other changes run the inexpensive selector tests and skip tool installation. The reference fixtures have their own check.
 
-Before there is Rust source, the smoke test creates a temporary Cargo library, proves its Boolean identity function, then inverts the result in Rust and repeats extraction. The proof must reject the changed result. **A smoke test establishes no production coverage.**
+## Production coverage
 
-## Register the first production function
+[Evidence.lean](Evidence.lean) checks that `Label::follow` and `Label::unit_claim` succeed and agree with [the model](../lean/Marque/Evidence.lean) on all nine labels and all 81 ordered pairs. The set operations and aggregate report have exhaustive Rust tests.
 
-In the same change as the first library source, commit the Cargo lockfile and add a row to [targets](targets) with three whitespace-separated fields. For example, a package named `sample` could register
+## Register a production function
+
+Add a row to [targets](targets) with three whitespace-separated fields. List multiple entry points with commas and no spaces when they share a proof and generated types.
 
 ```text
-sample crate::evidence::follow Follow.lean
+marque crate::_::follow,crate::_::unit_claim Evidence.lean
 ```
 
 Add the proof file here. Each row gets its own `Extracted` module and namespace. Import `Extracted` and the Lean specification you need. State a top-level theorem named `refines` about the generated function, including how the Rust result represents the model's answer. See [Smoke.lean](Smoke.lean) for the minimal shape.
