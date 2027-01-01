@@ -1,0 +1,7 @@
+[package]
+name = "marque"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Track alignment and derivation through text transformations"
