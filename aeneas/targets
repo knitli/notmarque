@@ -1,0 +1,2 @@
+# One production binding per line, separated by spaces.
+# Cargo package    Charon entry point    Proof file in this directory
