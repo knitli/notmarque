@@ -29,7 +29,7 @@ expect smoke ''
 expect smoke 0000000000000000000000000000000000000000
 mkdir ci
 touch ci/lean.rs ci/Cargo.toml ci/Cargo.lock
-touch README.md tests/test.rs lean/Marque/Example.lean
+touch README.md tests/test.rs lean/Marque/Example.lean .github/workflows/ci.yml
 snapshot
 expect skip HEAD^
 touch .github/workflows/lean.yml

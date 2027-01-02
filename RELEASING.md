@@ -6,7 +6,8 @@ runs on request. Merges, tags and GitHub Releases never publish the crate.
 1. Update the version in `Cargo.toml`. Run `cargo check` to update `Cargo.lock`.
    Run `cargo check --tests --manifest-path ci/Cargo.toml` to update `ci/Cargo.lock`.
    Review the file list with `cargo package --list --locked`.
-2. Merge the manifest and both lockfiles through the queue. Wait for CI to pass on `main`.
+2. Merge the manifest and both lockfiles through the queue.
+   Wait for both **CI** and **Lean** to pass on `main`.
 3. Open **Actions** → **Release** → **Run workflow**. Select `main` and enter
    the exact version without a `v` prefix, for example `0.1.1`.
 4. Leave **Publish to crates.io** unchecked for a dry run. To release the
