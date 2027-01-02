@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Both span directions preserve paths across multiple steps. Explicit compaction remains in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Both span directions preserve paths across multiple steps. Explicit compaction preserves endpoint answers and discards the intermediate steps in the resulting summary.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -64,6 +64,12 @@ Use `history.forward_cut(i)` or `history.reverse_cut(j)` across all stages. Each
 For content, pass a span in the appropriate endpoint space to `history.forward_span` or `history.reverse_span`. The [trace](src/trace.rs) exposes links in source-to-target order. Use `trace.regions()` for the union of opposite ranges. A single highlight for the final “ice” in the [PDF example](docs/edit-semantics.md#4-a-pdf-ingestion-example) would cover a removed hyphen and newline. The reverse trace gives two regions, `2..5` and `7..9`.
 
 Inspect `trace.visits` for the stage occurrences and primitive fragments along the way. The terminal paths name explicit deletions in a forward trace and insertions in a reverse trace. A unit may reach both a surviving link and a deletion. For just the evidence, use `history.link(i, j)`, `history.born(j)` or `history.lost(i)`. Empty evidence means there is no path.
+
+### Keep only endpoint answers
+
+Use `let summary = history.compact();` to materialize a [summary](src/summary.rs). Drop the history separately when you no longer need it. A summary owns the two endpoint spaces, both cut relations, and the evidence for surviving, introduced and lost units. It has no steps or event keys. Its span results have anonymous terminals and no visits.
+
+Use `left.compact().then(&right.compact())` to compose summaries. If one operand is already a summary, compact only the other. Composition checks version and length. The same five relations survive either grouping, though their partition into blocks may differ. Dense relations can take more space than the original history.
 
 ### Optional ICU comparison
 
