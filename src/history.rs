@@ -1,4 +1,4 @@
-use crate::{Bytes, Space, Step};
+use crate::{Bytes, Space, Step, Summary};
 use alloc::collections::VecDeque;
 #[cfg(not(target_has_atomic = "ptr"))]
 use alloc::rc::Rc as Shared;
@@ -117,6 +117,23 @@ impl<U> History<U> {
         Steps {
             pending,
             remaining: self.len(),
+        }
+    }
+
+    /// Materialize the five endpoint relations. Drop the original history
+    /// separately when its steps are no longer needed.
+    pub fn compact(&self) -> Summary<U> {
+        match self.0.as_ref() {
+            Node::Empty(s) => Summary::identity(*s),
+            Node::Leaf(step) => Summary::step(step),
+            Node::Pair { left, right, .. } => {
+                let first = left.compact();
+                if Shared::ptr_eq(&left.0, &right.0) {
+                    first.compose(&first)
+                } else {
+                    first.compose(&right.compact())
+                }
+            }
         }
     }
 
