@@ -186,3 +186,6 @@ pub use history::{History, HistoryError};
 
 mod trace;
 pub use trace::{Link, Terminal, Trace, TraceDirection, Visit};
+
+mod summary;
+pub use summary::{AnonymousTerminal, Summary, SummaryTrace};

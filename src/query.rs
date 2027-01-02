@@ -44,6 +44,18 @@ impl<U> CutSet<U> {
         Ok(self.ranges.get(index).is_some_and(|r| r.contains(&cut)))
     }
 
+    pub(crate) fn from_intervals(space: Space<U>, mut intervals: Vec<(u64, u64)>) -> Self {
+        intervals.sort_unstable();
+        let mut result = Self {
+            space,
+            ranges: Vec::new(),
+        };
+        for (lo, hi) in intervals {
+            result.append(lo, hi);
+        }
+        result
+    }
+
     fn append(&mut self, lo: u64, hi: u64) {
         if let Some(last) = self.ranges.last_mut()
             && lo.saturating_sub(*last.end()) <= 1
