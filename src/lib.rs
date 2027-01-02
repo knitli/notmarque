@@ -177,3 +177,6 @@ pub use step::{BuildError, Builder, Bytes, Event, EventRef, Record, Space, Step}
 
 mod query;
 pub use query::{Coarse, CutSet};
+
+mod span;
+pub use span::{Correspondence, Fragment, Span, SpanError};

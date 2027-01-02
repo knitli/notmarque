@@ -104,8 +104,7 @@ impl Run {
         if i > source || j > target {
             return Err(OutOfBounds);
         }
-        let diagonal = matches!(self, Self::Keep(_) | Self::Aligned(..));
-        Ok(cut_matches(source, target, diagonal, i, j))
+        Ok(cut_matches(source, target, self.diagonal(), i, j))
     }
 
     /// Evidence between two individual units. Ends are valid cuts but never units.
@@ -114,18 +113,30 @@ impl Run {
         if i >= source || j >= target {
             return Err(OutOfBounds);
         }
-        Ok(match self {
-            Self::Keep(_) if i == j => Some(Label::IDENTITY),
-            Self::Aligned(_, derivation) if i == j => Some(Label {
+        Ok(if self.diagonal() && i != j {
+            None
+        } else {
+            Some(self.evidence())
+        })
+    }
+
+    pub(crate) const fn diagonal(self) -> bool {
+        matches!(self, Self::Keep(_) | Self::Aligned(..))
+    }
+
+    /// Births and losses carry identity on their own side only.
+    pub(crate) const fn evidence(self) -> Label {
+        match self {
+            Self::Keep(_) | Self::Insert(_) | Self::Delete(_) => Label::IDENTITY,
+            Self::Aligned(_, derivation) => Label {
                 alignment: Alignment::Aligned,
                 derivation,
-            }),
-            Self::Replace(_, _, derivation) => Some(Label {
+            },
+            Self::Replace(_, _, derivation) => Label {
                 alignment: Alignment::Opaque,
                 derivation,
-            }),
-            _ => None,
-        })
+            },
+        }
     }
 }
 
