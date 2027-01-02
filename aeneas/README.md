@@ -22,6 +22,8 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [History.lean](History.lean) checks how composition handles endpoint compatibility and overflow of the occurrence count. Rust tests cover the endpoint comparison, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 
+[Metadata.lean](../lean/Marque/Metadata.lean) proves the agreement and grouping laws for the reference model. The sparse Rust table, host equivalence callback and shared-subtree traversal have [Rust tests](../tests/metadata.rs). They are outside the extracted proofs.
+
 ## Register a production function
 
 Add a row to [targets](targets) with three whitespace-separated fields. List multiple entry points with commas and no spaces when they share a proof and generated types.
