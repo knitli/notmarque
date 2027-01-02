@@ -183,3 +183,6 @@ pub use span::{Correspondence, Fragment, Span, SpanError};
 
 mod history;
 pub use history::{History, HistoryError};
+
+mod trace;
+pub use trace::{Link, Terminal, Trace, TraceDirection, Visit};
