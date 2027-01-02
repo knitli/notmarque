@@ -1,6 +1,6 @@
 use crate::{
-    Bytes, CutSet, Evidence, HistoryError, Label, Link, OutOfBounds, Run, Space, Span, SpanError,
-    Step, TraceDirection,
+    Bytes, CutSet, Evidence, HistoryError, Label, Link, OutOfBounds, Record, Space, Span,
+    SpanError, Step, TraceDirection,
     span::{overlap, project},
     trace::regions,
 };
@@ -21,7 +21,7 @@ pub struct Summary<U = Bytes> {
     relations: Relations,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Relations {
     forward: Vec<CutBlock>,
     reverse: Vec<CutBlock>,
@@ -173,33 +173,31 @@ fn common_cuts(a: u64, b: u64, c: u64, d: u64) -> Closed {
 }
 
 impl CutBlock {
-    fn step<U>(step: &Step<U>, reverse: bool) -> Vec<Self> {
-        let mut blocks = Vec::new();
-        if step.fine().is_empty() {
-            return vec![Self::point(0, 0)];
-        }
-        for r in step.fine() {
-            let (a, b) = r.axes(reverse);
-            if r.run.diagonal() {
+    fn push_record(
+        blocks: &mut Vec<Self>,
+        source: &Range<u64>,
+        target: &Range<u64>,
+        diagonal: bool,
+        reverse: bool,
+    ) {
+        let (a, b) = crate::query::axes(source, target, reverse);
+        if diagonal {
+            blocks.push(Self {
+                from: (a.start, a.end),
+                to: (b.start, b.end),
+                diagonal: true,
+            });
+        } else {
+            blocks.push(Self::point(a.start, b.start));
+            if a.end - a.start > 1 {
                 blocks.push(Self {
-                    from: (a.start, a.end),
+                    from: (a.start + 1, a.end - 1),
                     to: (b.start, b.end),
-                    diagonal: true,
+                    diagonal: false,
                 });
-            } else {
-                blocks.push(Self::point(a.start, b.start));
-                if a.end - a.start > 1 {
-                    blocks.push(Self {
-                        from: (a.start + 1, a.end - 1),
-                        to: (b.start, b.end),
-                        diagonal: false,
-                    });
-                }
-                blocks.push(Self::point(a.end, b.end));
             }
+            blocks.push(Self::point(a.end, b.end));
         }
-        blocks.dedup();
-        blocks
     }
 
     fn point(i: u64, j: u64) -> Self {
@@ -319,6 +317,48 @@ fn join_links(left: &[Link], right: &[Link]) -> Vec<Link> {
 }
 
 impl Relations {
+    fn from_records(records: &[Record]) -> Self {
+        if records.is_empty() {
+            return Self::diagonal(0);
+        }
+        let mut out = Self::default();
+        for r in records {
+            out.push_edit(
+                r.source.clone(),
+                r.target.clone(),
+                r.run.diagonal(),
+                r.run.evidence(),
+            );
+        }
+        out.forward.dedup();
+        out.reverse.dedup();
+        AnonymousTerminal::normalize(&mut out.born);
+        AnonymousTerminal::normalize(&mut out.lost);
+        out
+    }
+
+    fn push_edit(&mut self, source: Range<u64>, target: Range<u64>, diagonal: bool, label: Label) {
+        CutBlock::push_record(&mut self.forward, &source, &target, diagonal, false);
+        CutBlock::push_record(&mut self.reverse, &source, &target, diagonal, true);
+        if source.start == source.end {
+            self.born.push(AnonymousTerminal {
+                query: target,
+                label,
+            });
+        } else if target.start == target.end {
+            self.lost.push(AnonymousTerminal {
+                query: source,
+                label,
+            });
+        } else {
+            self.links.push(Link {
+                source,
+                target,
+                label,
+            });
+        }
+    }
+
     fn diagonal(len: u64) -> Self {
         let bounds = (0, len);
         let cuts = vec![CutBlock {
@@ -375,37 +415,10 @@ impl<U> Summary<U> {
     }
 
     pub(crate) fn step(step: &Step<U>) -> Self {
-        let mut relations = Relations {
-            forward: CutBlock::step(step, false),
-            reverse: CutBlock::step(step, true),
-            links: Vec::new(),
-            born: Vec::new(),
-            lost: Vec::new(),
-        };
-        for r in step.fine() {
-            let label = r.run.evidence();
-            match r.run {
-                Run::Insert(_) => relations.born.push(AnonymousTerminal {
-                    query: r.target.clone(),
-                    label,
-                }),
-                Run::Delete(_) => relations.lost.push(AnonymousTerminal {
-                    query: r.source.clone(),
-                    label,
-                }),
-                _ => relations.links.push(Link {
-                    source: r.source.clone(),
-                    target: r.target.clone(),
-                    label,
-                }),
-            }
-        }
-        AnonymousTerminal::normalize(&mut relations.born);
-        AnonymousTerminal::normalize(&mut relations.lost);
         Self {
             source: step.source(),
             target: step.target(),
-            relations,
+            relations: Relations::from_records(step.fine()),
         }
     }
 

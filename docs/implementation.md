@@ -23,13 +23,13 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 - [#20](https://github.com/knitli/notmarque/pull/20) connected the two extracted Rust loops to that theorem for any sorted permutation of valid input rows. A collecting callback now also checks the full multiset of index pairs.
 - [#21](https://github.com/knitli/notmarque/pull/21) verified projection of introductions and losses through each overlapping link and the terminal normalization callback.
 
-[Assembly.lean](../aeneas/Assembly.lean) proves the compact identity for every representable length. It proves that Rust assembles the five relations associatively **provided each inner call satisfies its contract**. [History.lean](../aeneas/History.lean) checks the key and length comparison, compatibility guard and stage overflow.
+[Assembly.lean](../aeneas/Assembly.lean) proves the compact identity for every representable length and the update to all five relations for each decoded record. It proves that Rust assembles the five relations associatively **provided each inner call satisfies its contract**. [History.lean](../aeneas/History.lean) checks the key and length comparison, compatibility guard and stage overflow.
 
 ## Remaining proof obligations
 
 1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect row construction, sorting, payload lookup and output collection to the verified traversal and pair joins. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
 2. Connect the public wrapper to the checked endpoints and five fields. The pinned extractor cannot translate the function type in the unit marker on `Space<U>`. Preserve the marker’s type guarantees.
-3. Connect single-step materialization and the shared tree fold in `History::compact` to the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
+3. Verify the decoding of record widths and labels, the loop over a whole step and the shared tree fold in `History::compact` against the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
 
