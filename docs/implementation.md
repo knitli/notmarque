@@ -27,7 +27,7 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 
 ## Remaining proof obligations
 
-1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect the [verified row construction and dispatch](../aeneas/Indexed.lean) to sorting, traversal, joins and output collection. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
+1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect [row construction](../aeneas/Indexed.lean), sorting and each production join to the [verified traversal and collection](../aeneas/Sweep.lean). The collector preserves its starting vector. Check that the Rust callers supply the correct existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
 2. Connect the public wrapper to the checked endpoints and five fields. The constructor and equality on `Space<U>` now extract with a singleton model of its private zero-sized marker. Rust tests check covariance, layout and auto traits.
 3. Connect the builder’s range invariants, empty-step dispatch, normalization and the shared tree fold in `History::compact` against the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
 

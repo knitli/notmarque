@@ -118,25 +118,38 @@ fn indexed<A>(items: &[A], project: impl Fn(&A) -> Closed) -> Vec<(Closed, usize
     rows
 }
 
-fn pairs<A, B>(
+fn pairs<A, B, T>(
     left: &[A],
     right: &[B],
     a: impl Fn(&A) -> Closed,
     b: impl Fn(&B) -> Closed,
-    mut emit: impl FnMut(&A, &B),
-) {
+    mut out: Vec<T>,
+    join: impl Fn(&A, &B) -> Option<T>,
+) -> Vec<T> {
     if left.is_empty() || right.is_empty() {
-        return;
+        return out;
     }
     let mut xs = indexed(left, a);
     let mut ys = indexed(right, b);
     xs.sort_unstable_by_key(|((start, _), _)| *start);
     ys.sort_unstable_by_key(|((start, _), _)| *start);
-    traverse(&xs, &ys, &mut |x, y| emit_at(left, right, x, y, &mut emit));
+    traverse(&xs, &ys, &mut |x, y| {
+        collect_pair(left, right, x, y, &join, &mut out)
+    });
+    out
 }
 
-fn emit_at<A, B>(left: &[A], right: &[B], x: usize, y: usize, emit: &mut impl FnMut(&A, &B)) {
-    emit(&left[x], &right[y]);
+fn collect_pair<A, B, T>(
+    left: &[A],
+    right: &[B],
+    x: usize,
+    y: usize,
+    join: &impl Fn(&A, &B) -> Option<T>,
+    out: &mut Vec<T>,
+) {
+    if let Some(value) = join(&left[x], &right[y]) {
+        out.push(value);
+    }
 }
 
 fn traverse(
@@ -232,13 +245,13 @@ impl CutBlock {
     }
 
     fn compose(left: &[Self], right: &[Self]) -> Vec<Self> {
-        let mut blocks = Vec::new();
-        pairs(
+        let mut blocks = pairs(
             left,
             right,
             |x| x.to,
             |y| y.from,
-            |x, y| blocks.push(x.join(*y)),
+            Vec::new(),
+            |x, y| Some(x.join(*y)),
         );
         blocks.sort_unstable();
         blocks.dedup();
@@ -278,13 +291,13 @@ impl AnonymousTerminal {
     }
 
     fn carry(existing: &[Self], middle: &[Self], links: &[Link], birth: bool) -> Vec<Self> {
-        let mut out = existing.to_vec();
-        pairs(
+        let mut out = pairs(
             middle,
             links,
             |t| cells(&t.query),
             |l| cells(l.middle(birth)),
-            |t, l| out.push(t.carry_pair(l, birth)),
+            existing.to_vec(),
+            |t, l| Some(t.carry_pair(l, birth)),
         );
         Self::normalize(&mut out);
         out
@@ -342,13 +355,13 @@ impl AnonymousTerminal {
 }
 
 fn join_links(left: &[Link], right: &[Link]) -> Vec<Link> {
-    let mut links = Vec::new();
-    pairs(
+    let mut links = pairs(
         left,
         right,
         |x| cells(&x.target),
         |y| cells(&y.source),
-        |x, y| links.extend(x.join(y)),
+        Vec::new(),
+        Link::join,
     );
     Link::normalize(&mut links, false);
     links
@@ -611,11 +624,33 @@ mod tests {
         }
     }
 
+    #[test]
+    fn collecting_pairs_retains_existing_rows_and_skips_absent_joins() {
+        let rows = [(0, 1), (1, 2)];
+        let project = |r: &Closed| *r;
+        let collect = |right: &[Closed]| {
+            pairs(&rows, right, project, project, vec![9], |x, y| {
+                (x == y).then_some(x.0)
+            })
+        };
+        assert_eq!(collect(&[]), [9]);
+        assert_eq!(collect(&rows), [9, 0, 1]);
+    }
+
     fn check_pairs(left: &[Closed], right: &[Closed]) {
         let mut counts = vec![vec![0usize; right.len()]; left.len()];
         let xs: Vec<_> = left.iter().copied().enumerate().collect();
         let ys: Vec<_> = right.iter().copied().enumerate().collect();
-        pairs(&xs, &ys, |x| x.1, |y| y.1, |x, y| counts[x.0][y.0] += 1);
+        for (x, y) in pairs(
+            &xs,
+            &ys,
+            |x| x.1,
+            |y| y.1,
+            Vec::new(),
+            |x, y| Some((x.0, y.0)),
+        ) {
+            counts[x][y] += 1;
+        }
         for (i, &(a, b)) in left.iter().enumerate() {
             for (j, &(c, d)) in right.iter().enumerate() {
                 let overlap = a.max(c) <= b.min(d);
