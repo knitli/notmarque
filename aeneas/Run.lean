@@ -27,4 +27,4 @@ theorem refines :
   · intro r m n i j hm hn
     simp [cut_matches, Marque.Run.cuts, ← hm, ← hn, UScalar.eq_equiv]
     split_ifs <;> simp_all
-    all_goals grind
+    grind
