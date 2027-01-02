@@ -15,6 +15,7 @@ extract() {
   IFS=, read -ra entries <<< "$entry"
   for name in "${entries[@]}"; do
     case "$name" in
+      step.Builder.new) path='crate::step::Builder::new' ;;
       step.Builder.append_records) path='crate::step::Builder::append_records' ;;
       step.Builder.lengths) path='crate::step::Builder::lengths' ;;
       step.Space.new) path='crate::step::Space::new' ;;
