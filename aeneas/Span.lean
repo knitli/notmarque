@@ -13,4 +13,4 @@ private def clipped (a b lo hi : U64) (out : Option (U64 × U64)) : Prop :=
 theorem refines (a b lo hi : U64) :
     ∃ out, Extracted.span.overlap a b lo hi = .ok out ∧ clipped a b lo hi out := by
   simp [Extracted.span.overlap]
-  split_ifs <;> simp [clipped, Nat.max_def, Nat.min_def] <;> grind
+  split_ifs <;> simp <;> split <;> simp [clipped, Nat.max_def, Nat.min_def] <;> grind
