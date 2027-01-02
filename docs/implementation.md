@@ -27,9 +27,15 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 
 ## Remaining proof obligations
 
-1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect row construction, sorting, payload lookup and output collection to the verified traversal and pair joins. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
+1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect the [verified row construction and dispatch](../aeneas/Indexed.lean) to sorting, traversal, joins and output collection. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
 2. Connect the public wrapper to the checked endpoints and five fields. The pinned extractor cannot translate the function type in the unit marker on `Space<U>`. Preserve the marker’s type guarantees.
 3. Verify the decoding of record widths and labels, the loop over a whole step and the shared tree fold in `History::compact` against the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
+
+### Extraction limits observed with the pinned toolchain
+
+- `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The sweep accepts any sorted permutation.
+- `Relations::from_records` reaches the mutable callback for `Vec::dedup_by`. Aeneas cannot translate its lifetime constraints. The record update and merge callback are checked separately.
+- Extracting `History::compact` reaches the unsupported type in `Space<U>` and the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
 
