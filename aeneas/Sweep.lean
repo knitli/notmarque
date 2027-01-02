@@ -10,7 +10,7 @@ private def choose (a b : Closed) : Pivot :=
 private def inside (start limit : U64) := decide (start.val ≤ limit.val)
 
 private structure Row where
-  occurrence : Nat
+  occurrence : Usize
   span : Closed
   valid : span.1.val ≤ span.2.val
 
@@ -116,14 +116,157 @@ private theorem exact_pairs (w : Row → Row → Nat) (xs ys : List Row)
           (exact_pairs w (x :: xs) ys hx (lower hy.2))
 termination_by xs.length + ys.length
 
+private theorem total_perm (f : Row → Nat) {xs ys : List Row} (p : xs.Perm ys) :
+    total f xs = total f ys := by
+  induction p with
+  | nil => rfl
+  | cons _ _ ih => simp only [total, ih]
+  | swap => simp only [total]; omega
+  | trans _ _ ih ij => exact ih.trans ij
+
+private theorem cartesian_perm (w : Row → Row → Nat) {xs ys us vs : List Row}
+    (px : xs.Perm us) (py : ys.Perm vs) :
+    cartesian w xs ys = cartesian w us vs := by
+  unfold cartesian
+  rw [total_perm _ px]
+  exact congrArg (fun f => total f us) (funext fun _ => total_perm _ py)
+
+private abbrev Rows := Slice (Closed × Usize)
+private def encode (r : Row) := (r.span, r.occurrence)
+private def suffix (s : Rows) (i : Usize) (xs : List Row) :=
+  s.val.drop i.val = xs.map encode
+
+private theorem exhausted {s : Rows} {i : Usize} (h : suffix s i []) :
+    ¬ i < s.len := by
+  have e := List.drop_eq_nil_iff.mp (show s.val.drop i.val = [] from h)
+  change ¬ i.val < s.len.val
+  rw [Slice.len_val]
+  exact Nat.not_lt.mpr e
+
+private theorem advance {s : Rows} {i : Usize} {x : Row} {xs : List Row}
+    (h : suffix s i (x :: xs)) :
+    i < s.len ∧ s.index_usize i = .ok (encode x) ∧
+      ∃ j, (i + 1#usize : Result Usize) = .ok j ∧ suffix s j xs := by
+  have lt : i.val < s.val.length := by
+    by_contra! ge
+    simp [suffix, List.drop_eq_nil_of_le ge] at h
+  unfold suffix at h
+  rw [List.drop_eq_getElem_cons lt, List.map_cons, List.cons.injEq] at h
+  refine ⟨?_, ?_, ?_⟩
+  · change i.val < s.len.val
+    rw [Slice.len_val]
+    exact lt
+  · simp [Slice.index_usize, List.getElem?_eq_getElem lt, h.1]
+  · have bound : i.val + (1#usize).val ≤ Usize.max :=
+      Nat.le_trans (show i.val + 1 ≤ s.val.length from lt) s.length_ineq
+    have add := Usize.add_spec bound
+    cases e : (i + 1#usize : Result Usize) <;> simp [e] at add
+    exact ⟨_, rfl, by unfold suffix; rw [add]; exact h.2⟩
+
+private theorem choose_ok (a b : Closed) : pivot a b = .ok (choose a b) := by
+  obtain ⟨u,v⟩ := a
+  obtain ⟨c,d⟩ := b
+  simp [pivot, choose]
+  split_ifs <;> rfl
+
+private theorem reached_ok (start limit : U64) : reached start limit = .ok (inside start limit) := by
+  simp [reached, inside]
+
+private abbrev Callback (S : Type) := core.ops.function.FnMut S (Usize × Usize) Unit
+
+private def counts {S : Type} (cb : Callback S) (value : S → Nat) (w : Usize → Usize → Nat) :=
+  ∀ s x y, ∃ t, cb.call_mut s (x, y) = .ok ((), t) ∧ value t = value s + w x y
+
+private theorem scan {S : Type} {cb : Callback S} {value : S → Nat} {w : Usize → Usize → Nat}
+    (hc : counts cb value w) (x y : Usize) (limit : U64) (side : Bool)
+    (s : S) (rows : Rows) (k : Usize) (xs : List Row) (h : suffix rows k xs) :
+    ∃ t, traverse_loop0_loop0 cb s x y rows k limit side = .ok t ∧
+      value t = value s + visit limit
+        (fun a => if side then w x a.occurrence else w a.occurrence y) xs := by
+  induction xs generalizing s k with
+  | nil =>
+    refine ⟨s, ?_, rfl⟩
+    unfold traverse_loop0_loop0
+    rw [loop.eq_1]
+    simp [traverse_loop0_loop0.body, exhausted h]
+  | cons a rest ih =>
+    obtain ⟨id, ⟨lo, hi⟩, valid⟩ := a
+    obtain ⟨lt, idx, j, add, tail⟩ := advance h
+    by_cases hit : inside lo limit = true
+    · cases side
+      · obtain ⟨t, call, val⟩ := hc s id y
+        obtain ⟨u, recu, vu⟩ := ih t j tail
+        refine ⟨u, ?_, by simp [vu, val, visit, hit, Nat.add_assoc]⟩
+        unfold traverse_loop0_loop0 at recu ⊢
+        rw [loop.eq_1]
+        simpa [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit, call, add] using recu
+      · obtain ⟨t, call, val⟩ := hc s x id
+        obtain ⟨u, recu, vu⟩ := ih t j tail
+        refine ⟨u, ?_, by simp [vu, val, visit, hit, Nat.add_assoc]⟩
+        unfold traverse_loop0_loop0 at recu ⊢
+        rw [loop.eq_1]
+        simpa [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit, call, add] using recu
+    · refine ⟨s, ?_, by simp [visit, hit]⟩
+      unfold traverse_loop0_loop0
+      rw [loop.eq_1]
+      simp [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit]
+
+private def weight (w : Usize → Usize → Nat) (x y : Row) := w x.occurrence y.occurrence
+
+private theorem run_sweep {S : Type} {cb : Callback S} {value : S → Nat} {w : Usize → Usize → Nat}
+    (hc : counts cb value w) (left right : Rows) (s : S) (i j : Usize)
+    (xs ys : List Row) (hx : suffix left i xs) (hy : suffix right j ys) :
+    ∃ t, traverse_loop0 cb left right s i j = .ok t ∧
+      value t = value s + sweep (weight w) xs ys := by
+  cases xs with
+  | nil =>
+    refine ⟨s, ?_, by rw [sweep, Nat.add_zero]⟩
+    unfold traverse_loop0
+    rw [loop.eq_1]
+    simp [traverse_loop0.body, exhausted hx]
+  | cons x xs =>
+    obtain ⟨li, xi, i', ai, tx⟩ := advance hx
+    cases ys with
+    | nil =>
+      refine ⟨s, ?_, by rw [sweep, Nat.add_zero]⟩
+      unfold traverse_loop0
+      rw [loop.eq_1]
+      simp [traverse_loop0.body, li, exhausted hy]
+    | cons y ys =>
+      obtain ⟨lj, yj, j', aj, ty⟩ := advance hy
+      cases e : choose x.span y.span with
+      | Left limit =>
+        obtain ⟨t, prefixEq, vt⟩ := scan hc x.occurrence y.occurrence limit true s right j _ hy
+        obtain ⟨u, recu, vu⟩ := run_sweep hc left right t i' j xs (y :: ys) tx hy
+        refine ⟨u, ?_, ?_⟩
+        · unfold traverse_loop0 at recu ⊢
+          rw [loop.eq_1]
+          simpa [traverse_loop0.body, li, lj, xi, yj, encode, choose_ok, e, ai, prefixEq] using recu
+        · rw [sweep, e, vu, vt, Nat.add_assoc]
+          rfl
+      | Right limit =>
+        obtain ⟨t, prefixEq, vt⟩ := scan hc x.occurrence y.occurrence limit false s left i _ hx
+        obtain ⟨u, recu, vu⟩ := run_sweep hc left right t i j' (x :: xs) ys hx ty
+        refine ⟨u, ?_, ?_⟩
+        · unfold traverse_loop0 at recu ⊢
+          rw [loop.eq_1]
+          simpa [traverse_loop0.body, li, lj, xi, yj, encode, choose_ok, e, aj, prefixEq] using recu
+        · rw [sweep, e, vu, vt, Nat.add_assoc]
+          rfl
+termination_by xs.length + ys.length
+
 theorem refines :
     (∀ a b : Closed, pivot a b = .ok (choose a b)) ∧
     (∀ start limit : U64, reached start limit = .ok (inside start limit)) ∧
-    (∀ (w : Row → Row → Nat) (xs ys : List Row), ordered 0 xs → ordered 0 ys →
-      sweep w xs ys = cartesian w xs ys) := by
-  refine ⟨?_, ?_, exact_pairs⟩
-  · rintro ⟨a, b⟩ ⟨c, d⟩
-    simp [pivot, choose]
-    split_ifs <;> rfl
-  · intro start limit
-    simp [reached, inside]
+    (∀ {S : Type} (cb : Callback S) (value : S → Nat) (w : Usize → Usize → Nat),
+      counts cb value w → ∀ (left right : Rows) (s : S) (xs ys us vs : List Row),
+      left.val = xs.map encode → right.val = ys.map encode →
+      ordered 0 xs → ordered 0 ys → xs.Perm us → ys.Perm vs →
+      ∃ t, traverse cb left right s = .ok t ∧
+        value t = value s + cartesian (weight w) us vs) := by
+  refine ⟨choose_ok, reached_ok, ?_⟩
+  intro S cb value w hc left right s xs ys us vs hl hr hx hy px py
+  obtain ⟨t, run, vt⟩ := run_sweep hc left right s 0#usize 0#usize xs ys
+    (by simpa [suffix] using hl) (by simpa [suffix] using hr)
+  rw [exact_pairs _ xs ys hx hy, cartesian_perm _ px py] at vt
+  exact ⟨t, run, vt⟩
