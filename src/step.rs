@@ -190,13 +190,27 @@ impl<U> Builder<U> {
         claim: Option<Derivation>,
         runs: &[Run],
     ) -> Result<(), BuildError> {
+        self.group_with(key, declared, claim, runs, &Run::lengths)
+    }
+
+    fn group_with(
+        &mut self,
+        key: u64,
+        declared: Lengths,
+        claim: Option<Derivation>,
+        runs: &[Run],
+        widths: &impl Fn(Run) -> Lengths,
+    ) -> Result<(), BuildError> {
         if runs.is_empty() {
             return Err(BuildError::EmptyEvent);
         }
-        let actual = runs
-            .iter()
-            .try_fold(Lengths::default(), |n, r| n.checked_add(r.lengths()))
-            .ok_or(BuildError::Overflow)?;
+        let mut actual = Lengths::default();
+        for &r in runs {
+            let Some(total) = actual.checked_add(widths(r)) else {
+                return Err(BuildError::Overflow);
+            };
+            actual = total;
+        }
         if actual != declared {
             return Err(BuildError::LengthMismatch {
                 expected: declared,
@@ -207,7 +221,7 @@ impl<U> Builder<U> {
         event_end(start, actual, self.declared())?;
         let first = self.records.len();
         // Every prefix fits the checked event ends. Changed output is a subset of target output.
-        self.append_records(runs, start, Run::lengths);
+        self.append_records(runs, start, widths);
         self.events.push(Event {
             reference: EventRef {
                 step: self.key,
@@ -223,7 +237,7 @@ impl<U> Builder<U> {
         &mut self,
         runs: &[Run],
         mut start: Lengths,
-        widths: impl Fn(Run) -> Lengths,
+        widths: &impl Fn(Run) -> Lengths,
     ) {
         for &r in runs {
             let width = widths(r);
