@@ -71,6 +71,14 @@ Use `let summary = history.compact();` to materialize a [summary](src/summary.rs
 
 Use `left.compact().then(&right.compact())` to compose summaries. If one operand is already a summary, compact only the other. Composition checks version and length. The same five relations survive either grouping, though their partition into blocks may differ. Dense relations can take more space than the original history.
 
+### Attach typed metadata
+
+Use `history.annotate([(key, payload)])` with the `EventRef` of a logical event. The [annotated history](src/metadata.rs) accepts partial tables. It rejects duplicate assignments and unknown keys. Repeated occurrences of a key share the same value. Use `tagged.get(visit.fragment.event)` for the metadata and `visit.occurrence` for the stage.
+
+`then` requires equality on every shared key. For payloads without `Eq`, use `then_by` with a stable equivalence relation per key. Equivalent values keep the left handle. Neither input changes on conflict. Cloning or combining tables copies handles to shared payloads. Attachment and slicing check event keys once per distinct subtree. Compaction can cache a shared subtree for the duration of the call. `between` keeps only the selected events’ entries.
+
+Use `map` to change payload types, `history()` to borrow the original history, and `erase()` to release this table and keep the steps. Other handles may still retain data. `compact()` returns a summary with neither metadata nor events. See the [PDF example](examples/pdf.rs) for a host-supplied geometry table.
+
 ### Optional ICU comparison
 
 With ICU4C 79.1 headers and libraries available through `pkg-config`, compare all short test sequences with the C++ implementation. This check runs locally on demand.

@@ -44,7 +44,7 @@ impl<U> fmt::Debug for Space<U> {
 }
 
 /// Producer keys. The caller controls key uniqueness.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EventRef {
     pub step: u64,
     pub event: u64,
