@@ -4,5 +4,6 @@ marque run.Lengths.checked_add,run.cut_matches,step.event_end Run.lean
 marque query.placement Placement.lean
 marque span.overlap,summary.common_cuts Span.lean
 marque history.check_join History.lean
-marque summary.CutBlock.join,trace.Link.join Blocks.lean
+marque summary.CutBlock.join,trace.Link.join,summary.AnonymousTerminal.carry_pair Blocks.lean
 marque summary.pivot,summary.reached,summary.traverse Sweep.lean
+marque summary.AnonymousTerminal.merge Normalize.lean

@@ -109,6 +109,32 @@ fn anonymous_origins_and_losses_stay_distinct_from_surviving_paths() {
 }
 
 #[test]
+fn terminal_projection_can_end_at_u64_max_in_both_directions() {
+    let m = u64::MAX;
+    let insert = Run::replace(0, 1);
+    let delete = Run::replace(1, 0);
+    let aligned = Run::aligned(m - 1, Absent);
+    let births = script(&[Run::keep(m - 2), insert])
+        .compact()
+        .then(&script(&[insert, aligned]).compact())
+        .unwrap();
+    let losses = script(&[delete, aligned])
+        .compact()
+        .then(&script(&[Run::keep(m - 2), delete]).compact())
+        .unwrap();
+    let expected = [Label {
+        alignment: marque::Alignment::Aligned,
+        derivation: Absent,
+    }]
+    .into_iter()
+    .collect::<Evidence>();
+    assert_eq!(births.born(m - 1), Ok(expected));
+    assert_eq!(losses.lost(m - 1), Ok(expected));
+    assert_eq!(births.born(m - 2), Ok(Evidence::default()));
+    assert_eq!(losses.lost(m - 2), Ok(Evidence::default()));
+}
+
+#[test]
 fn neither_units_nor_cuts_require_expansion() {
     let m = u64::MAX;
     let expand = script(&[Run::replace(1, m)]).compact();

@@ -251,6 +251,19 @@ impl CutBlock {
 }
 
 impl AnonymousTerminal {
+    fn carry_pair(&self, link: &Link, birth: bool) -> Self {
+        let r = link.middle(birth);
+        let (lo, hi) = common_cuts(self.query.start, self.query.end, r.start, r.end);
+        Self {
+            query: link.project(birth, &(lo..hi)),
+            label: if birth {
+                self.label.follow(link.label)
+            } else {
+                link.label.follow(self.label)
+            },
+        }
+    }
+
     fn carry(existing: &[Self], middle: &[Self], links: &[Link], birth: bool) -> Vec<Self> {
         let mut out = existing.to_vec();
         pairs(
@@ -258,18 +271,7 @@ impl AnonymousTerminal {
             links,
             |t| cells(&t.query),
             |l| cells(l.middle(birth)),
-            |t, l| {
-                let r = l.middle(birth);
-                let common = t.query.start.max(r.start)..t.query.end.min(r.end);
-                out.push(Self {
-                    query: l.project(birth, &common),
-                    label: if birth {
-                        t.label.follow(l.label)
-                    } else {
-                        l.label.follow(t.label)
-                    },
-                });
-            },
+            |t, l| out.push(t.carry_pair(l, birth)),
         );
         Self::normalize(&mut out);
         out
@@ -277,13 +279,17 @@ impl AnonymousTerminal {
 
     fn normalize(out: &mut Vec<Self>) {
         out.sort_unstable_by_key(|t| (t.label.bit(), t.query.start));
-        out.dedup_by(|next, prev| {
-            if next.label != prev.label || next.query.start > prev.query.end {
-                return false;
-            }
-            prev.query.end = next.query.end.max(prev.query.end);
-            true
-        });
+        out.dedup_by(Self::merge);
+    }
+
+    fn merge(next: &mut Self, prev: &mut Self) -> bool {
+        if next.label != prev.label || next.query.start > prev.query.end {
+            return false;
+        }
+        if next.query.end > prev.query.end {
+            prev.query.end = next.query.end;
+        }
+        true
     }
 
     fn evidence(entries: &[Self], unit: u64, length: u64) -> Result<Evidence, OutOfBounds> {
@@ -472,6 +478,33 @@ impl<U> Summary<U> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalization_preserves_each_label_at_each_unit() {
+        let known = Label::IDENTITY;
+        let unknown = Label {
+            derivation: crate::Derivation::Unknown,
+            ..known
+        };
+        let t = |query, label| AnonymousTerminal { query, label };
+        let entries = vec![
+            t(3..5, known),
+            t(1..3, known),
+            t(1..2, known),
+            t(4..7, known),
+            t(2..6, unknown),
+            t(8..9, known),
+        ];
+        let mut out = entries.clone();
+        AnonymousTerminal::normalize(&mut out);
+        assert_eq!(out, [t(1..7, known), t(8..9, known), t(2..6, unknown)]);
+        for unit in 0..10 {
+            assert_eq!(
+                AnonymousTerminal::evidence(&out, unit, 10),
+                AnonymousTerminal::evidence(&entries, unit, 10),
+            );
+        }
+    }
 
     fn check_pairs(left: &[Closed], right: &[Closed]) {
         let mut counts = vec![vec![0usize; right.len()]; left.len()];
