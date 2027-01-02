@@ -34,7 +34,7 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 ### Extraction limits observed with the pinned toolchain
 
 - `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The generated mutable closure also fails Lean type checking, including with move capture. The extracted sweep accepts any sorted permutation and agrees with replaying the same sequence of callbacks from any initial state.
-- `Relations::from_records` reaches the mutable callback for `Vec::dedup_by`. Aeneas cannot translate its lifetime constraints. The record update and merge callback are checked separately.
+- `Relations::from_records` formerly reached the mutable callback for `Vec::dedup_by`, whose lifetime constraints blocked translation. The production terminal scan now compacts a slice in place. Lean checks the returned length and exact retained prefix. Standard library sorting, truncating to that length and adjacent cut deduplication remain outside the extraction.
 - Extracting `History::compact` still reaches the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
