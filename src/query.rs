@@ -1,4 +1,4 @@
-use crate::{Bytes, Label, OutOfBounds, Record, Run, Space, Step};
+use crate::{Bytes, History, Label, OutOfBounds, Record, Run, Space, Step};
 use alloc::vec::Vec;
 use core::{
     fmt,
@@ -48,7 +48,7 @@ impl<U> CutSet<U> {
         if let Some(last) = self.ranges.last_mut()
             && lo.saturating_sub(*last.end()) <= 1
         {
-            *last = *last.start()..=hi;
+            *last = *last.start()..=hi.max(*last.end());
         } else {
             self.ranges.push(lo..=hi);
         }
@@ -80,20 +80,24 @@ impl Record {
 }
 
 enum Placement {
-    At(u64),
+    Interval(u64, u64),
     Ends,
     Full,
 }
 
-fn placement(old: u64, new: u64, diagonal: bool, i: u64) -> Placement {
-    if old == 0 {
+// Image of an inclusive interval of local cuts inside one primitive.
+fn placement(old: u64, new: u64, diagonal: bool, lo: u64, hi: u64) -> Placement {
+    if diagonal {
+        Placement::Interval(lo, hi)
+    } else if old == 0 {
         Placement::Ends
-    } else if i == 0 {
-        Placement::At(0)
-    } else if i == old {
-        Placement::At(new)
-    } else if diagonal {
-        Placement::At(i)
+    } else if hi == 0 {
+        Placement::Interval(0, 0)
+    } else if lo == old {
+        Placement::Interval(new, new)
+    } else if old == 1 {
+        // Both boundaries are present, but no interior cut exists.
+        Placement::Ends
     } else {
         Placement::Full
     }
@@ -157,38 +161,45 @@ impl<U> Step<U> {
     }
 
     fn place(&self, i: u64, reverse: bool) -> Result<CutSet<U>, OutOfBounds> {
-        let (input, space) = self.spaces(reverse);
+        let (input, _) = self.spaces(reverse);
         if i > input.len {
             return Err(OutOfBounds);
         }
+        Ok(self.image(core::slice::from_ref(&(i..=i)), reverse))
+    }
+
+    fn image(&self, ranges: &[RangeInclusive<u64>], reverse: bool) -> CutSet<U> {
         let mut result = CutSet {
-            space,
+            space: self.spaces(reverse).1,
             ranges: Vec::new(),
         };
-        let records = self.fine();
+        let mut records = self.fine();
         if records.is_empty() {
             result.append(0, 0);
+            return result;
         }
-        let first = records.partition_point(|r| r.axes(reverse).0.end < i);
-        for r in &records[first..] {
-            let (a, b) = r.axes(reverse);
-            if i < a.start {
-                break;
-            }
-            let diagonal = r.run.diagonal();
-            match placement(a.end - a.start, b.end - b.start, diagonal, i - a.start) {
-                Placement::At(offset) => {
-                    let cut = b.start + offset;
-                    result.append(cut, cut);
+        for range in ranges {
+            let first = records.partition_point(|r| r.axes(reverse).0.end < *range.start());
+            records = &records[first..];
+            for r in records {
+                let (a, b) = r.axes(reverse);
+                if *range.end() < a.start {
+                    break;
                 }
-                Placement::Ends => {
-                    result.append(b.start, b.start);
-                    result.append(b.end, b.end);
+                let lo = (*range.start()).max(a.start) - a.start;
+                let hi = (*range.end()).min(a.end) - a.start;
+                let old = a.end - a.start;
+                match placement(old, b.end - b.start, r.run.diagonal(), lo, hi) {
+                    Placement::Interval(x, y) => result.append(b.start + x, b.start + y),
+                    Placement::Ends => {
+                        result.append(b.start, b.start);
+                        result.append(b.end, b.end);
+                    }
+                    Placement::Full => result.append(b.start, b.end),
                 }
-                Placement::Full => result.append(b.start, b.end),
             }
         }
-        Ok(result)
+        result
     }
 
     /// ICU fine policy. Pass insertions before lookup, and map every changed
@@ -217,5 +228,38 @@ impl<U> Step<U> {
         } else {
             Ok(b.start + (i - a.start))
         }
+    }
+}
+
+impl<U> History<U> {
+    /// Apply each step to every reachable source cut, retaining holes.
+    pub fn forward_cut(&self, i: u64) -> Result<CutSet<U>, OutOfBounds> {
+        self.place(i, false)
+    }
+
+    /// Traverse steps in reverse with their placement axes exchanged.
+    pub fn reverse_cut(&self, j: u64) -> Result<CutSet<U>, OutOfBounds> {
+        self.place(j, true)
+    }
+
+    fn place(&self, i: u64, reverse: bool) -> Result<CutSet<U>, OutOfBounds> {
+        let space = if reverse {
+            self.target()
+        } else {
+            self.source()
+        };
+        if i > space.len {
+            return Err(OutOfBounds);
+        }
+        let start = CutSet {
+            space,
+            ranges: alloc::vec![i..=i],
+        };
+        let place = |set: CutSet<U>, step: &Step<U>| step.image(set.ranges(), reverse);
+        Ok(if reverse {
+            self.steps().rfold(start, place)
+        } else {
+            self.steps().fold(start, place)
+        })
     }
 }
