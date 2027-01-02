@@ -16,6 +16,8 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [Run.lean](Run.lean) checks `Lengths::checked_add` against mathematical sums, including the exact overflow condition on either axis. It also verifies the builder’s event endpoint check, including the distinction between arithmetic overflow and a representable sum exceeding either declared length. Rust tests cover event grouping, chunk accumulation, rollback and storage. The theorem checks the extracted cut predicate against `Marque.Run.cuts` for any representable widths and offsets. Rust tests cover construction, width and alignment selection, bounds errors, reversal and unit links.
 
+[Placement.lean](Placement.lean) checks that the compressed local answer (one point, both ends or the full range) expands to exactly the cuts permitted by the reference model. Search, translation into global offsets, range coalescing and the separate ICU convention have Rust tests.
+
 ## Register a production function
 
 Add a row to [targets](targets) with three whitespace-separated fields. List multiple entry points with commas and no spaces when they share a proof and generated types.
