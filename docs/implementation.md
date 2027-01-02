@@ -29,12 +29,14 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 
 1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect [row construction](../aeneas/Indexed.lean), sorting and each production join to the [verified traversal and collection](../aeneas/Sweep.lean). The collector preserves its starting vector. Check that the Rust callers supply the correct existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
 2. Connect the public wrapper to the checked endpoints and five fields. The constructor and equality on `Space<U>` now extract with a singleton model of its private zero-sized marker. Rust tests check covariance, layout and auto traits.
-3. Prove the builder produces contiguous ranges of the declared widths. Connect the decoder through normalization and the shared tree fold in `History::compact` to the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
+3. The builder’s final length check and returned record slice are verified. Prove the append loop produces contiguous ranges of the declared widths. Connect the decoder through normalization and the shared tree fold in `History::compact` to the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
 
 ### Extraction limits observed with the pinned toolchain
 
 - `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The generated mutable closure also fails Lean type checking, including with move capture. The extracted sweep accepts any sorted permutation and agrees with replaying the same sequence of callbacks from any initial state.
 - `Relations::from_records` formerly reached the mutable callback for `Vec::dedup_by`, whose lifetime constraints blocked translation. The production terminal scan now compacts a slice in place. Lean checks the returned length and exact retained prefix. Standard library sorting, truncating to that length and adjacent cut deduplication remain outside the extraction.
+- Forcing translation of library code with Charon’s `--include` still fails on mutable borrows in sorting, global access in deduplication and the implementation of `Vec::truncate`. The audit rejects partial definitions. Keep the standard library implementations and retry with a newer extractor.
+- `Builder::group` reaches an unsupported `Iterator::try_fold` signature. Direct translation of `NonZero::get` fails on its internal `transmute`. The positive-width type model lets Lean interpret a stored run without replacing the Rust getter.
 - Extracting `History::compact` still reaches the function arguments of the memoized fold. The [cache policy](../aeneas/HistoryCache.lean) is checked separately from pointer selection, the map implementation and left-to-right recursion.
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
@@ -47,6 +49,6 @@ The sweep keeps its mutable output vector. Passing the vector by value through e
 
 ## Reproduce the checkpoint
 
-Follow the [Rust checks](rust.md#run-the-checks) and [Aeneas instructions](../aeneas/README.md#run-locally). The pinned extraction setup targets Linux x86-64. The [main run](https://github.com/knitli/notmarque/actions/runs/53253155731) ran Rust, ICU and Aeneas. Lean selected no model changes. The [earlier full replay](https://github.com/knitli/notmarque/actions/runs/53245065978) covered the same specification and fixtures.
+Follow the [Rust checks](rust.md#run-the-checks) and [Aeneas instructions](../aeneas/README.md#run-locally). The pinned extraction setup targets Linux x86-64. Check the [Rust and ICU runs](https://github.com/knitli/notmarque/actions/workflows/ci.yml) and [Lean and Aeneas runs](https://github.com/knitli/notmarque/actions/workflows/lean.yml) on the revision being evaluated. The [earlier full replay](https://github.com/knitli/notmarque/actions/runs/53245065978) covered the same specification and fixtures.
 
 Dense summaries can exceed history size. Direct queries can visit every logical occurrence even when subtrees share storage. Measure representative workloads before promising latency or memory bounds.
