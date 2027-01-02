@@ -32,13 +32,9 @@ impl<U> Clone for Space<U> {
     }
 }
 
-fn same_space(a: (u64, u64), b: (u64, u64)) -> bool {
-    a.0 == b.0 && a.1 == b.1
-}
-
 impl<U> PartialEq for Space<U> {
     fn eq(&self, other: &Self) -> bool {
-        same_space((self.key, self.len), (other.key, other.len))
+        self.key == other.key && self.len == other.len
     }
 }
 impl<U> Eq for Space<U> {}

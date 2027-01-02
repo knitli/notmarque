@@ -3,10 +3,9 @@ marque Label.follow,Label.unit_claim Evidence.lean
 marque run.Lengths.checked_add,run.cut_matches,step.event_end Run.lean
 marque query.placement Placement.lean
 marque span.overlap,summary.common_cuts,summary.cells Span.lean
-marque history.check_join,history.check_space,step.same_space History.lean
 marque summary.CutBlock.join,trace.Link.join,summary.AnonymousTerminal.carry_pair Blocks.lean
 marque summary.indexed Indexed.lean
 marque summary.pivot,summary.reached,summary.traverse,summary.collect_pair Sweep.lean
 marque summary.AnonymousTerminal.compact,summary.AnonymousTerminal.merge Normalize.lean
-marque step.Builder.lengths,step.Builder.finish,step.Step.fine,step.Space.new,step.Space.Insts.CoreCmpPartialEqSpace.eq,summary.Summary.identity,summary.Summary.impl.source,summary.Summary.impl.target,summary.Relations.decode_records,summary.Relations.push_record,run.Run.diagonal,run.Run.evidence,summary.Summary.assemble,summary.Relations.diagonal,summary.Relations.push_edit,summary.CutBlock.push_record Assembly.lean
+marque step.Builder.lengths,step.Builder.finish,step.Step.fine,step.Space.new,history.check_space,history.check_join,step.Space.Insts.CoreCmpPartialEqSpace.eq,summary.Summary.identity,summary.Summary.impl.source,summary.Summary.impl.target,summary.Relations.decode_records,summary.Relations.push_record,run.Run.diagonal,run.Run.evidence,summary.Summary.assemble,summary.Relations.diagonal,summary.Relations.push_edit,summary.CutBlock.push_record Assembly.lean
 marque history.fold_cached HistoryCache.lean
