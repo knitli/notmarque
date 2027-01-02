@@ -1,4 +1,4 @@
 # One production binding per line, separated by spaces.
 # Cargo package    Charon entry points    Proof file in this directory
 marque crate::_::follow,crate::_::unit_claim Evidence.lean
-marque crate::run::_::checked_add,crate::run::cut_matches Run.lean
+marque crate::run::_::checked_add,crate::run::cut_matches,crate::step::event_end Run.lean
