@@ -10,23 +10,47 @@ backend=$(cd "$tools/backends/lean" && lake env printenv LEAN_PATH)
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 
 extract() {
-  local src=$1 package=$2 entry=$3 work=$4 path name
+  local src=$1 package=$2 entry=$3 work=$4 proof=$5 path name
   local -a entries starts=()
   IFS=, read -ra entries <<< "$entry"
   for name in "${entries[@]}"; do
-    # Charon names inherent impls with _, while Lean uses the type name.
-    path=$(sed -E 's/(^|\.)[A-Z][A-Za-z0-9_]*\./\1_./' <<< "$name")
-    path="crate::${path//./::}"
+    case "$name" in
+      step.Space.new) path='crate::step::Space::new' ;;
+      summary.Summary.identity) path='crate::summary::Summary::identity' ;;
+      summary.Summary.impl.source) path='crate::summary::Summary::source' ;;
+      summary.Summary.impl.target) path='crate::summary::Summary::target' ;;
+      step.Space.Insts.CoreCmpPartialEqSpace.eq)
+        path='{impl core::cmp::PartialEq for crate::step::Space}::eq' ;;
+      *)
+        # Charon names inherent impls with _, while Lean uses the type name.
+        path=$(sed -E 's/(^|\.)[A-Z][A-Za-z0-9_]*\./\1_./' <<< "$name")
+        path="crate::${path//./::}" ;;
+    esac
     starts+=(--start-from "$path")
   done
+  if [[ "$proof" == Assembly.lean ]]; then
+    starts+=(--opaque crate::step::UnitMarker)
+  fi
   mkdir "$work"
   (
     cd "$src"
     CARGO_TARGET_DIR="$work/target" "$tools/charon" cargo --preset=aeneas --sysroot default \
       "${starts[@]}" --dest-file "$work/extracted.llbc" -- --locked -p "$package" --lib
     cd "$work"
-    "$tools/aeneas" -backend lean -namespace Extracted -dest "$work" extracted.llbc
-    LEAN_PATH="$work:$backend" lean -DwarningAsError=true -o Extracted.olean Extracted.lean
+    export LEAN_PATH="$work:$backend"
+    local external="$root/aeneas/${proof%.lean}.TypesExternal.lean"
+    if [[ -f "$external" ]]; then
+      mkdir Extracted
+      "$tools/aeneas" -backend lean -split-files -namespace Extracted -dest Extracted extracted.llbc
+      cp "$external" Extracted/TypesExternal.lean
+      for module in TypesExternal Types Funs; do
+        lean -DwarningAsError=true -o "Extracted/$module.olean" "Extracted/$module.lean"
+      done
+      echo 'import Extracted.Funs' > Extracted.lean
+    else
+      "$tools/aeneas" -backend lean -namespace Extracted -dest "$work" extracted.llbc
+    fi
+    lean -DwarningAsError=true -o Extracted.olean Extracted.lean
   )
 }
 
@@ -35,7 +59,11 @@ check_proof() (
   export LEAN_PATH="$PWD:$root/lean/.lake/build/lib/lean:$backend"
   cp "$root/aeneas/$2" Proof.lean
   lean -DwarningAsError=true -o Proof.olean Proof.lean || {
-    cat Extracted.lean
+    if [[ -f Extracted/Funs.lean ]]; then
+      cat Extracted/Funs.lean
+    else
+      cat Extracted.lean
+    fi
     exit 1
   }
   AENEAS_TARGETS="$3" lean -DwarningAsError=true "$root/aeneas/Audit.lean"
@@ -50,11 +78,11 @@ if [[ "$mode" == smoke ]]; then
     > "$scratch/probe/Cargo.toml"
   echo 'pub fn echo(flag: bool) -> bool { flag }' > "$scratch/probe/src/lib.rs"
   (cd "$scratch/probe" && cargo generate-lockfile --offline)
-  extract "$scratch/probe" probe echo "$scratch/good"
+  extract "$scratch/probe" probe echo "$scratch/good" Smoke.lean
   check_proof "$scratch/good" Smoke.lean echo
 
   echo 'pub fn echo(flag: bool) -> bool { !flag }' > "$scratch/probe/src/lib.rs"
-  extract "$scratch/probe" probe echo "$scratch/bad"
+  extract "$scratch/probe" probe echo "$scratch/bad" Smoke.lean
   if (cd "$scratch/bad" && LEAN_PATH="$PWD:$backend" lean "$root/aeneas/Smoke.lean") \
       > "$scratch/mutation.log" 2>&1; then
     echo 'The proof accepted an inverted result.' >&2
@@ -76,7 +104,7 @@ while read -r package entry proof extra || [[ -n "$package" ]]; do
   fi
   count=$((count + 1))
   echo "Checking $package $entry against $proof"
-  extract "$root" "$package" "$entry" "$scratch/$count"
+  extract "$root" "$package" "$entry" "$scratch/$count" "$proof"
   check_proof "$scratch/$count" "$proof" "$entry"
   printf 'Verified %s in %s with %s.\n' "$entry" "$package" "$proof" >> "$summary"
 done < aeneas/targets
