@@ -1,6 +1,7 @@
 use crate::{
     Alignment, Bytes, Correspondence, EventRef, Evidence, Fragment, History, Label, OutOfBounds,
-    Space, Span, SpanError, span::overlap,
+    Space, Span, SpanError,
+    span::{overlap, project},
 };
 use alloc::vec::Vec;
 use core::{fmt, ops::Range};
@@ -25,25 +26,32 @@ impl Link {
     pub(crate) fn project(&self, reverse: bool, common: &Range<u64>) -> Range<u64> {
         let input = self.middle(reverse);
         let output = self.middle(!reverse);
-        if self.label.alignment == Alignment::Opaque {
-            output.clone()
-        } else {
-            output.start + (common.start - input.start)..output.start + (common.end - input.start)
-        }
+        let (start, end) = project(
+            !matches!(self.label.alignment, Alignment::Opaque),
+            input.start,
+            (output.start, output.end),
+            (common.start, common.end),
+        );
+        start..end
     }
 
     pub(crate) fn join(&self, next: &Self) -> Option<Self> {
-        let (lo, hi) = overlap(
+        match overlap(
             self.target.start,
             self.target.end,
             next.source.start,
             next.source.end,
-        )?;
-        Some(Self {
-            source: self.project(false, &(lo..hi)),
-            target: next.project(true, &(lo..hi)),
-            label: self.label.follow(next.label),
-        })
+        ) {
+            None => None,
+            Some((lo, hi)) => {
+                let common = lo..hi;
+                Some(Self {
+                    source: self.project(false, &common),
+                    target: next.project(true, &common),
+                    label: self.label.follow(next.label),
+                })
+            }
+        }
     }
 
     pub(crate) fn middle(&self, reverse: bool) -> &Range<u64> {
