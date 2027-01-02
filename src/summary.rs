@@ -18,6 +18,11 @@ use core::{fmt, ops::Range};
 pub struct Summary<U = Bytes> {
     source: Space<U>,
     target: Space<U>,
+    relations: Relations,
+}
+
+#[derive(Clone)]
+struct Relations {
     forward: Vec<CutBlock>,
     reverse: Vec<CutBlock>,
     links: Vec<Link>,
@@ -30,11 +35,7 @@ impl<U> Clone for Summary<U> {
         Self {
             source: self.source,
             target: self.target,
-            forward: self.forward.clone(),
-            reverse: self.reverse.clone(),
-            links: self.links.clone(),
-            born: self.born.clone(),
-            lost: self.lost.clone(),
+            relations: self.relations.clone(),
         }
     }
 }
@@ -304,25 +305,36 @@ impl AnonymousTerminal {
     }
 }
 
-impl<U> Summary<U> {
-    pub fn identity(space: Space<U>) -> Self {
-        let bounds = (0, space.len);
+fn join_links(left: &[Link], right: &[Link]) -> Vec<Link> {
+    let mut links = Vec::new();
+    pairs(
+        left,
+        right,
+        |x| cells(&x.target),
+        |y| cells(&y.source),
+        |x, y| links.extend(x.join(y)),
+    );
+    Link::normalize(&mut links, false);
+    links
+}
+
+impl Relations {
+    fn diagonal(len: u64) -> Self {
+        let bounds = (0, len);
         let cuts = vec![CutBlock {
             from: bounds,
             to: bounds,
             diagonal: true,
         }];
         let mut links = Vec::new();
-        if space.len > 0 {
+        if len > 0 {
             links.push(Link {
-                source: 0..space.len,
-                target: 0..space.len,
+                source: 0..len,
+                target: 0..len,
                 label: Label::IDENTITY,
             });
         }
         Self {
-            source: space,
-            target: space,
             forward: cuts.clone(),
             reverse: cuts,
             links,
@@ -331,10 +343,39 @@ impl<U> Summary<U> {
         }
     }
 
+    fn assemble(
+        &self,
+        next: &Self,
+        cuts: impl Fn(&[CutBlock], &[CutBlock]) -> Vec<CutBlock>,
+        join: impl Fn(&[Link], &[Link]) -> Vec<Link>,
+        carry: impl Fn(
+            &[AnonymousTerminal],
+            &[AnonymousTerminal],
+            &[Link],
+            bool,
+        ) -> Vec<AnonymousTerminal>,
+    ) -> Self {
+        Self {
+            links: join(&self.links, &next.links),
+            forward: cuts(&self.forward, &next.forward),
+            reverse: cuts(&next.reverse, &self.reverse),
+            born: carry(&next.born, &self.born, &next.links, true),
+            lost: carry(&self.lost, &next.lost, &self.links, false),
+        }
+    }
+}
+
+impl<U> Summary<U> {
+    pub fn identity(space: Space<U>) -> Self {
+        Self {
+            source: space,
+            target: space,
+            relations: Relations::diagonal(space.len),
+        }
+    }
+
     pub(crate) fn step(step: &Step<U>) -> Self {
-        let mut s = Self {
-            source: step.source(),
-            target: step.target(),
+        let mut relations = Relations {
             forward: CutBlock::step(step, false),
             reverse: CutBlock::step(step, true),
             links: Vec::new(),
@@ -344,24 +385,28 @@ impl<U> Summary<U> {
         for r in step.fine() {
             let label = r.run.evidence();
             match r.run {
-                Run::Insert(_) => s.born.push(AnonymousTerminal {
+                Run::Insert(_) => relations.born.push(AnonymousTerminal {
                     query: r.target.clone(),
                     label,
                 }),
-                Run::Delete(_) => s.lost.push(AnonymousTerminal {
+                Run::Delete(_) => relations.lost.push(AnonymousTerminal {
                     query: r.source.clone(),
                     label,
                 }),
-                _ => s.links.push(Link {
+                _ => relations.links.push(Link {
                     source: r.source.clone(),
                     target: r.target.clone(),
                     label,
                 }),
             }
         }
-        AnonymousTerminal::normalize(&mut s.born);
-        AnonymousTerminal::normalize(&mut s.lost);
-        s
+        AnonymousTerminal::normalize(&mut relations.born);
+        AnonymousTerminal::normalize(&mut relations.lost);
+        Self {
+            source: step.source(),
+            target: step.target(),
+            relations,
+        }
     }
 
     pub fn source(&self) -> Space<U> {
@@ -373,45 +418,36 @@ impl<U> Summary<U> {
 
     /// Compose through one shared version, preserving all five relations.
     pub fn then(&self, next: &Self) -> Result<Self, HistoryError> {
-        if self.target != next.source {
-            return Err(HistoryError::IncompatibleSpace);
-        }
+        crate::history::check_space(self.target == next.source)?;
         Ok(self.compose(next))
     }
 
     pub(crate) fn compose(&self, next: &Self) -> Self {
         debug_assert_eq!(self.target, next.source);
-        let mut links = Vec::new();
-        pairs(
-            &self.links,
-            &next.links,
-            |x| cells(&x.target),
-            |y| cells(&y.source),
-            |x, y| links.extend(x.join(y)),
-        );
-        Link::normalize(&mut links, false);
         Self {
             source: self.source,
             target: next.target,
-            forward: CutBlock::compose(&self.forward, &next.forward),
-            reverse: CutBlock::compose(&next.reverse, &self.reverse),
-            links,
-            born: AnonymousTerminal::carry(&next.born, &self.born, &next.links, true),
-            lost: AnonymousTerminal::carry(&self.lost, &next.lost, &self.links, false),
+            relations: self.relations.assemble(
+                &next.relations,
+                CutBlock::compose,
+                join_links,
+                AnonymousTerminal::carry,
+            ),
         }
     }
 
     pub fn forward_cut(&self, i: u64) -> Result<CutSet<U>, OutOfBounds> {
-        CutBlock::place(&self.forward, i, self.source, self.target)
+        CutBlock::place(&self.relations.forward, i, self.source, self.target)
     }
     pub fn reverse_cut(&self, j: u64) -> Result<CutSet<U>, OutOfBounds> {
-        CutBlock::place(&self.reverse, j, self.target, self.source)
+        CutBlock::place(&self.relations.reverse, j, self.target, self.source)
     }
     pub fn link(&self, i: u64, j: u64) -> Result<Evidence, OutOfBounds> {
         if i >= self.source.len || j >= self.target.len {
             return Err(OutOfBounds);
         }
         Ok(self
+            .relations
             .links
             .iter()
             .filter(|l| l.contains(i, j))
@@ -419,10 +455,10 @@ impl<U> Summary<U> {
             .collect())
     }
     pub fn born(&self, j: u64) -> Result<Evidence, OutOfBounds> {
-        AnonymousTerminal::evidence(&self.born, j, self.target.len)
+        AnonymousTerminal::evidence(&self.relations.born, j, self.target.len)
     }
     pub fn lost(&self, i: u64) -> Result<Evidence, OutOfBounds> {
-        AnonymousTerminal::evidence(&self.lost, i, self.source.len)
+        AnonymousTerminal::evidence(&self.relations.lost, i, self.source.len)
     }
     pub fn forward_span(&self, span: Span<U>) -> Result<SummaryTrace<U>, SpanError> {
         self.trace(span, TraceDirection::Forward)
@@ -436,8 +472,8 @@ impl<U> Summary<U> {
         direction: TraceDirection,
     ) -> Result<SummaryTrace<U>, SpanError> {
         let (input, opposite, ends) = match direction {
-            TraceDirection::Forward => (self.source, self.target, &self.lost),
-            TraceDirection::Reverse => (self.target, self.source, &self.born),
+            TraceDirection::Forward => (self.source, self.target, &self.relations.lost),
+            TraceDirection::Reverse => (self.target, self.source, &self.relations.born),
         };
         if query.space() != input {
             return Err(SpanError::WrongSpace);
@@ -450,6 +486,7 @@ impl<U> Summary<U> {
             label: Label::IDENTITY,
         };
         let mut links = self
+            .relations
             .links
             .iter()
             .filter_map(|l| if reverse { l.join(&mask) } else { mask.join(l) })

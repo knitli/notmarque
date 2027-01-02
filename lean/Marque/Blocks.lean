@@ -7,6 +7,7 @@ structure Block where
   source : Nat × Nat
   target : Nat × Nat
   diagonal : Bool
+  deriving DecidableEq
 
 namespace Block
 
@@ -70,6 +71,33 @@ theorem join_denote (ha : a.Valid gap) (hb : b.Valid gap)
   · rintro ⟨j, left, right⟩
     cases da : a.diagonal <;> cases db : b.diagonal <;>
       simp [Valid, denote, join, project, common, da, db] at ha hb h left right ⊢ <;> omega
+
+/-- Sorting and deleting adjacent duplicates preserve any existential observation. -/
+theorem eraseReps_observation {α : Type} [BEq α] [LawfulBEq α] {xs sorted : List α}
+    (perm : xs.Perm sorted) (observe : α → Prop) :
+    (∃ a ∈ sorted.eraseReps, observe a) ↔ ∃ a ∈ xs, observe a := by
+  have mem (x : α) : x ∈ sorted.eraseReps ↔ x ∈ sorted := by
+    have loop (a : α) (rest acc : List α) :
+        x ∈ List.eraseRepsBy.loop (· == ·) a rest acc ↔ x ∈ a :: rest ∨ x ∈ acc := by
+      induction rest generalizing a acc with
+      | nil => simp [List.eraseRepsBy.loop, or_comm]
+      | cons b bs ih =>
+        rw [List.eraseRepsBy.loop]
+        split <;> rw [ih] <;> simp only [List.mem_cons] <;> grind
+    cases sorted with
+    | nil => rfl
+    | cons a bs => simpa [List.eraseReps, List.eraseRepsBy] using loop a bs []
+  simp only [mem, perm.mem_iff]
+
+theorem eraseReps_cuts {xs sorted : List Block} (perm : xs.Perm sorted) (i j : Nat) :
+    (∃ a ∈ sorted.eraseReps, a.denote 0 i j) ↔ ∃ a ∈ xs, a.denote 0 i j :=
+  eraseReps_observation perm (fun a => a.denote 0 i j)
+
+theorem eraseReps_links {xs sorted : List (Block × Label)} (perm : xs.Perm sorted)
+    (i j : Nat) (e : Label) :
+    (∃ a ∈ sorted.eraseReps, a.1.denote 1 i j ∧ a.2 = e) ↔
+      ∃ a ∈ xs, a.1.denote 1 i j ∧ a.2 = e :=
+  eraseReps_observation perm (fun a => a.1.denote 1 i j ∧ a.2 = e)
 
 end Block
 end Marque

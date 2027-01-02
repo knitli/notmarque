@@ -13,20 +13,23 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 | Separate alignment from derivation | Opaque replacements default to unknown. Preserve structured runs inside one event and each path’s paired claims. Known, absent and unknown differ from having no path. A known block origin alone cannot certify a unit pair. | [Evidence](../src/lib.rs), [label tests](../tests/evidence.rs), [trace tests](../tests/trace.rs) |
 | Keep payloads optional | Stable event keys connect repeated occurrences to typed data. Missing entries leave evidence intact. Conflicting shared keys fail the merge. The host controls text retention. | [Annotated](../src/metadata.rs), [metadata tests](../tests/metadata.rs) |
 
-## Where verification stopped
+## Verification history
 
 [Lean](../lean/Marque/Summary.lean) proves associativity for forward cuts, reverse cuts, surviving links, introductions and losses. The [history model](../lean/README.md) also preserves ordered steps. Its canonical reconstruction produces a synthetic explanation. Endpoint answers cannot recover the producer’s original edits.
 
 - [#15](https://github.com/knitli/notmarque/pull/15) proved individual extracted cut and link joins and their relational associativity.
 - [#16](https://github.com/knitli/notmarque/pull/16) made the audit require every registered target in its theorem statement.
-- [#17](https://github.com/knitli/notmarque/pull/17) proved the extracted pivot and endpoint decisions. The [exact occurrence count theorem](../aeneas/Sweep.lean) covers a Lean traversal of valid sorted inputs. The [production loop](../src/summary.rs) still relies on tests.
+- [#17](https://github.com/knitli/notmarque/pull/17) proved the extracted pivot and endpoint decisions. The [exact occurrence count theorem](../aeneas/Sweep.lean) covers a Lean traversal of valid sorted inputs. The Rust traversal was still outside the proof at that point.
+- [#20](https://github.com/knitli/notmarque/pull/20) connected the two extracted Rust loops to that theorem for any sorted permutation of valid input rows. A collecting callback now also checks the full multiset of index pairs.
+- [#21](https://github.com/knitli/notmarque/pull/21) verified projection of introductions and losses through each overlapping link and the terminal normalization callback.
 
-## Recommended proof sequence
+[Assembly.lean](../aeneas/Assembly.lean) proves the compact identity for every representable length. It proves that Rust assembles the five relations associatively **provided each inner call satisfies its contract**. [History.lean](../aeneas/History.lean) checks the key and length comparison, compatibility guard and stage overflow.
 
-1. Connect Rust `pairs` and `visit_prefix` to the sweep theorem. Show that sorting preserves occurrences and that callbacks receive each overlapping pair exactly once, including duplicate coordinates and equal starts. Keep the indexed Cartesian-product oracle independent. Avoid buffering all output pairs.
-2. Prove normalization preserves membership and every distinct label. Verify introduction and loss propagation in path order, including a unit with both a surviving and a lost path. Keep closed cuts distinct from half-open unit ranges.
-3. Prove `Summary::then` rejects incompatible spaces and implements all five fields of `Marque.Summary.comp` on compatible inputs. Derive associativity by comparing observable relations across groupings. Internal block partitions may differ.
-4. Extend the result to `History::compact` through identities, single steps and tree composition. Track balancing, slicing, named traces, builder rollback and metadata separately in the [proof inventory](../aeneas/README.md). A summary theorem alone cannot establish those properties.
+## Remaining proof obligations
+
+1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect row construction, sorting, payload lookup and output collection to the verified traversal and pair joins. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
+2. Connect the public wrapper to the checked endpoints and five fields. The pinned extractor cannot translate the function type in the unit marker on `Space<U>`. Preserve the marker’s type guarantees.
+3. Connect single-step materialization and the shared tree fold in `History::compact` to the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
 

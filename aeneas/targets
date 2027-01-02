@@ -3,7 +3,8 @@ marque Label.follow,Label.unit_claim Evidence.lean
 marque run.Lengths.checked_add,run.cut_matches,step.event_end Run.lean
 marque query.placement Placement.lean
 marque span.overlap,summary.common_cuts Span.lean
-marque history.check_join History.lean
+marque history.check_join,history.check_space,step.same_space History.lean
 marque summary.CutBlock.join,trace.Link.join,summary.AnonymousTerminal.carry_pair Blocks.lean
 marque summary.pivot,summary.reached,summary.traverse Sweep.lean
 marque summary.AnonymousTerminal.merge Normalize.lean
+marque summary.Relations.assemble,summary.Relations.diagonal Assembly.lean
