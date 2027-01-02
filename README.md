@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. The Rust crate implements the evidence carried by paths. Edit construction, span queries and history composition are still in the Lean model only.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements path evidence, primitive edits and checked length arithmetic. Step construction, span queries and history composition remain in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -15,6 +15,10 @@ The model keeps the ordered edits by default. A caller can explicitly discard th
 - [Conformance fixtures](fixtures/README.md) provide inputs and expected results for the future Rust tests.
 
 ## Try the Rust crate
+
+[Run](src/run.rs) represents one keep, aligned change, replacement, insertion or deletion. Widths and offsets use `u64`. `Run::replace(0, 2)` creates an insertion, `Run::replace(2, 2)` creates an opaque change and `Run::replace(0, 0)` emits nothing. `Lengths::checked_add` advances both totals together or returns `None` on overflow.
+
+Ask `run.permits_cut(i, j)` about a cursor and `run.link(i, j)` about a pair of units. A final cut is valid even at `u64::MAX`. A unit at that same offset is out of bounds. Use `run.flip()` for reverse placement.
 
 For a single source and destination unit, `Evidence` keeps every distinct pair of alignment and derivation claims. Use `join` for paths through one shared intermediate unit and `union` to combine the results across intermediates. Joining after pooling intermediates can create a path that never existed.
 
@@ -32,7 +36,7 @@ bash lean/check.sh
 
 The [Lean checks workflow](.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually.
 
-The separate [Aeneas job](aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. Rust tests cover the set representation, joins, unions and reporting.
+The separate [Aeneas job](aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. It also checks both length sums and the primitive cut predicate. Rust tests cover the set representation, joins, unions and reporting.
 
 ## License
 
