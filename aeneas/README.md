@@ -42,7 +42,7 @@ For each overlapping terminal and link, [Blocks.lean](Blocks.lean) checks that t
 
 The result equals [`Step.read`](../lean/Marque/Runs.lean) when the records cover both versions contiguously from zero and their decoded runs match the step. The proof allows up to three cut blocks per record in each direction and assumes that count fits in `usize`. The [external type model](Assembly.TypesExternal.lean) represents Rust’s `NonZeroU64` as a positive `U64` subtype. Rust tests cover the normalized output.
 
-The same proof file checks how Rust assembles the five vectors, including reverse operand order and which terminals propagate through which links. If the five calls succeed and each satisfies its relation contract, assembly implements `Marque.Summary.comp` and both groupings give equal observations.
+The same proof file checks `Summary::assemble`, including reverse operand order and which terminals propagate through which links. If the five calls succeed and each satisfies its relation contract, assembly implements `Marque.Summary.comp`. Both groupings preserve the first source and last target and give equal observations.
 
 The assembly proof takes those contracts as hypotheses. The individual proofs above do not yet establish them for the complete Rust calls. Remaining work includes connecting the sorted inputs and payload callbacks to each join, checking that each caller supplies its existing terminals to the collector, and verifying the wrappers that supply spaces and operations.
 

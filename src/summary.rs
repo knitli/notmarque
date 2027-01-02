@@ -450,27 +450,6 @@ impl Relations {
             lost: Vec::new(),
         }
     }
-
-    fn assemble(
-        &self,
-        next: &Self,
-        cuts: impl Fn(&[CutBlock], &[CutBlock]) -> Vec<CutBlock>,
-        join: impl Fn(&[Link], &[Link]) -> Vec<Link>,
-        carry: impl Fn(
-            &[AnonymousTerminal],
-            &[AnonymousTerminal],
-            &[Link],
-            bool,
-        ) -> Vec<AnonymousTerminal>,
-    ) -> Self {
-        Self {
-            links: join(&self.links, &next.links),
-            forward: cuts(&self.forward, &next.forward),
-            reverse: cuts(&next.reverse, &self.reverse),
-            born: carry(&next.born, &self.born, &next.links, true),
-            lost: carry(&self.lost, &next.lost, &self.links, false),
-        }
-    }
 }
 
 impl<U> Summary<U> {
@@ -505,15 +484,37 @@ impl<U> Summary<U> {
 
     pub(crate) fn compose(&self, next: &Self) -> Self {
         debug_assert_eq!(self.target, next.source);
+        self.assemble(
+            next,
+            CutBlock::compose,
+            join_links,
+            AnonymousTerminal::carry,
+        )
+    }
+
+    fn assemble(
+        &self,
+        next: &Self,
+        cuts: impl Fn(&[CutBlock], &[CutBlock]) -> Vec<CutBlock>,
+        join: impl Fn(&[Link], &[Link]) -> Vec<Link>,
+        carry: impl Fn(
+            &[AnonymousTerminal],
+            &[AnonymousTerminal],
+            &[Link],
+            bool,
+        ) -> Vec<AnonymousTerminal>,
+    ) -> Self {
+        let (left, right) = (&self.relations, &next.relations);
         Self {
             source: self.source,
             target: next.target,
-            relations: self.relations.assemble(
-                &next.relations,
-                CutBlock::compose,
-                join_links,
-                AnonymousTerminal::carry,
-            ),
+            relations: Relations {
+                links: join(&left.links, &right.links),
+                forward: cuts(&left.forward, &right.forward),
+                reverse: cuts(&right.reverse, &left.reverse),
+                born: carry(&right.born, &left.born, &right.links, true),
+                lost: carry(&left.lost, &right.lost, &left.links, false),
+            },
         }
     }
 
