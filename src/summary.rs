@@ -108,6 +108,16 @@ fn reached(start: u64, limit: u64) -> bool {
     start <= limit
 }
 
+fn indexed<A>(items: &[A], project: impl Fn(&A) -> Closed) -> Vec<(Closed, usize)> {
+    let mut rows = Vec::with_capacity(items.len());
+    let mut i = 0;
+    while i < items.len() {
+        rows.push((project(&items[i]), i));
+        i += 1;
+    }
+    rows
+}
+
 fn pairs<A, B>(
     left: &[A],
     right: &[B],
@@ -118,11 +128,15 @@ fn pairs<A, B>(
     if left.is_empty() || right.is_empty() {
         return;
     }
-    let mut xs: Vec<_> = left.iter().enumerate().map(|(i, x)| (a(x), i)).collect();
-    let mut ys: Vec<_> = right.iter().enumerate().map(|(i, y)| (b(y), i)).collect();
+    let mut xs = indexed(left, a);
+    let mut ys = indexed(right, b);
     xs.sort_unstable_by_key(|((start, _), _)| *start);
     ys.sort_unstable_by_key(|((start, _), _)| *start);
-    traverse(&xs, &ys, &mut |x, y| emit(&left[x], &right[y]));
+    traverse(&xs, &ys, &mut |x, y| emit_at(left, right, x, y, &mut emit));
+}
+
+fn emit_at<A, B>(left: &[A], right: &[B], x: usize, y: usize, emit: &mut impl FnMut(&A, &B)) {
+    emit(&left[x], &right[y]);
 }
 
 fn traverse(

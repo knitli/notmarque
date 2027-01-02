@@ -24,9 +24,11 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 The proofs check that projection fits in `u64`, the output remains valid, and each output pair has a common intermediate witness and vice versa. A link carries the composed label of that same path. `Link::join` handles disjoint inputs itself. The cut proof assumes the overlap required by the caller. For triples, Lean skips disjoint cuts and propagates empty results, then proves that both groupings of the extracted pair joins give equal relations.
 
+[Indexed.lean](Indexed.lean) checks that Rust builds one row per input, with its projected interval and original index. The projection must succeed on the input items. Every permutation retains the index bounds and the association between each interval and its payload. The proof also checks that dispatch at valid indices calls the supplied callback on the corresponding left and right payloads. [Span.lean](Span.lean) proves that converting a nonempty half-open unit range to closed bounds preserves exactly its members.
+
 [Sweep.lean](Sweep.lean) checks both loops of the extracted Rust traversal, including slice reads, index increments, the inclusive endpoint test and the order of callback arguments. Each row carries its original index. For any sorted permutation of valid intervals, a callback that adds a weight per index pair accumulates exactly the sum over the overlapping Cartesian product. A concrete collecting callback returns a permutation of all matching index pairs, including repetitions. The collector exists only in Lean.
 
-Rust builds and sorts the rows and looks up payloads by index outside the proof. An indexed Rust oracle checks that wiring before deduplication. Integration tests compare summaries with retained histories and Lean fixtures.
+An indexed Rust oracle checks the entire path through row construction, sorting, traversal and payload dispatch before deduplication. Integration tests compare summaries with retained histories and Lean fixtures.
 
 For each overlapping terminal and link, [Blocks.lean](Blocks.lean) checks that the projected interval is nonempty and represents exactly the composed paths. Introductions follow a link forward. Losses follow it backward, with labels composed in source-to-target order.
 

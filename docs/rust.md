@@ -115,7 +115,7 @@ bash lean/check.sh
 
 The [Lean checks workflow](../.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually.
 
-The separate [Aeneas job](../aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. It also checks both length sums, event and history bounds, the primitive cut predicate, interval placement and intersections. Rust tests cover the storage, traversal, summary and metadata implementations.
+The [Aeneas guide](../aeneas/README.md) lists the Rust functions checked against Lean and the assumptions each proof makes. The [implementation checkpoint](implementation.md) tracks what remains before the entire composition path is verified.
 
 ## License
 
