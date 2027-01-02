@@ -18,7 +18,7 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [Placement.lean](Placement.lean) checks that mapping a closed interval through one run gives exactly the union of the reference placements of its cuts. This covers singleton queries and intermediate ranges. Search, translation into global offsets, range coalescing and the separate ICU convention have Rust tests.
 
-[Span.lean](Span.lean) checks the half-open intersection used to clip a record. Rust tests cover space validation, fragment translation, event identity and splitting a query at each cut.
+[Span.lean](Span.lean) checks the half-open intersection used to clip a record and join two links. The result exists exactly when both ranges contain a common intermediate unit. Rust tests cover space validation, fragment translation, event identity and splitting a query at each cut. The Rust tests also check propagation of labelled blocks, partial losses, introductions and stage occurrences.
 
 [History.lean](History.lean) checks how composition handles endpoint compatibility and overflow of the occurrence count. Rust tests cover the endpoint comparison, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 

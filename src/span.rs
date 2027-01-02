@@ -87,7 +87,7 @@ pub enum Correspondence {
     },
 }
 
-fn overlap(start: u64, end: u64, lo: u64, hi: u64) -> Option<(u64, u64)> {
+pub(crate) fn overlap(start: u64, end: u64, lo: u64, hi: u64) -> Option<(u64, u64)> {
     let left = if lo > start { lo } else { start };
     let right = if hi < end { hi } else { end };
     if left < right {
@@ -163,11 +163,18 @@ impl<U> Step<U> {
         if span.space != expected {
             return Err(SpanError::WrongSpace);
         }
-        let query = span.range;
+        Ok(self.fragments(span.range, reverse))
+    }
+
+    pub(crate) fn fragments(
+        &self,
+        query: Range<u64>,
+        reverse: bool,
+    ) -> impl Iterator<Item = Fragment> + '_ {
         let first = self
             .fine()
             .partition_point(|r| r.axes(reverse).0.end <= query.start);
-        Ok(self.fine()[first..]
+        self.fine()[first..]
             .iter()
             .enumerate()
             .take_while(move |(_, r)| r.axes(reverse).0.start < query.end)
@@ -181,6 +188,6 @@ impl<U> Step<U> {
                     primitive: record - event.records.start,
                     correspondence,
                 })
-            }))
+            })
     }
 }
