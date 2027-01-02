@@ -10,11 +10,13 @@ backend=$(cd "$tools/backends/lean" && lake env printenv LEAN_PATH)
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 
 extract() {
-  local src=$1 package=$2 entry=$3 work=$4 path
+  local src=$1 package=$2 entry=$3 work=$4 path name
   local -a entries starts=()
   IFS=, read -ra entries <<< "$entry"
-  for path in "${entries[@]}"; do
-    [[ "$path" == crate::* ]] || return 1
+  for name in "${entries[@]}"; do
+    # Charon names inherent impls with _, while Lean uses the type name.
+    path=$(sed -E 's/(^|\.)[A-Z][A-Za-z0-9_]*\./\1_./' <<< "$name")
+    path="crate::${path//./::}"
     starts+=(--start-from "$path")
   done
   mkdir "$work"
@@ -36,8 +38,10 @@ check_proof() (
     cat Extracted.lean
     exit 1
   }
-  lean -DwarningAsError=true "$root/aeneas/Audit.lean"
+  AENEAS_TARGETS="$3" lean -DwarningAsError=true "$root/aeneas/Audit.lean"
 )
+
+bash aeneas/test-audit.sh "$scratch/audit"
 
 if [[ "$mode" == smoke ]]; then
   echo 'Toolchain smoke test only. No production Rust targets registered.' >> "$summary"
@@ -46,11 +50,11 @@ if [[ "$mode" == smoke ]]; then
     > "$scratch/probe/Cargo.toml"
   echo 'pub fn echo(flag: bool) -> bool { flag }' > "$scratch/probe/src/lib.rs"
   (cd "$scratch/probe" && cargo generate-lockfile --offline)
-  extract "$scratch/probe" probe crate::echo "$scratch/good"
-  check_proof "$scratch/good" Smoke.lean
+  extract "$scratch/probe" probe echo "$scratch/good"
+  check_proof "$scratch/good" Smoke.lean echo
 
   echo 'pub fn echo(flag: bool) -> bool { !flag }' > "$scratch/probe/src/lib.rs"
-  extract "$scratch/probe" probe crate::echo "$scratch/bad"
+  extract "$scratch/probe" probe echo "$scratch/bad"
   if (cd "$scratch/bad" && LEAN_PATH="$PWD:$backend" lean "$root/aeneas/Smoke.lean") \
       > "$scratch/mutation.log" 2>&1; then
     echo 'The proof accepted an inverted result.' >&2
@@ -66,14 +70,14 @@ fi
 count=0
 while read -r package entry proof extra || [[ -n "$package" ]]; do
   [[ -z "$package" || "$package" == '#'* ]] && continue
-  if [[ "$entry" != crate::* || "$proof" != *.lean || "$proof" == */* || -n "$extra" ]]; then
+  if [[ ! "$entry" =~ ^[a-zA-Z_][a-zA-Z0-9_]*([.,][a-zA-Z_][a-zA-Z0-9_]*)*$ || "$proof" != *.lean || "$proof" == */* || -n "$extra" ]]; then
     echo "Invalid binding for $package in aeneas/targets" >&2
     exit 1
   fi
   count=$((count + 1))
   echo "Checking $package $entry against $proof"
   extract "$root" "$package" "$entry" "$scratch/$count"
-  check_proof "$scratch/$count" "$proof"
+  check_proof "$scratch/$count" "$proof" "$entry"
   printf 'Verified %s in %s with %s.\n' "$entry" "$package" "$proof" >> "$summary"
 done < aeneas/targets
 (( count > 0 ))

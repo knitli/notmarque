@@ -32,15 +32,15 @@ This leaves the Rust sweep that selects pairs, normalization, terminal propagati
 
 ## Register a production function
 
-Add a row to [targets](targets) with three whitespace-separated fields. List multiple entry points with commas and no spaces when they share a proof and generated types.
+Add a row to [targets](targets) with three whitespace-separated fields. Use the exact Lean function names under `Extracted`, separated by commas. The runner maps a capitalized type component to Charon’s `_` for an inherent implementation.
 
 ```text
-marque crate::_::follow,crate::_::unit_claim Evidence.lean
+marque Label.follow,Label.unit_claim Evidence.lean
 ```
 
 Add the proof file here. Each row gets its own `Extracted` module and namespace. Import `Extracted` and the Lean specification you need. State a top-level theorem named `refines` about the generated function, including how the Rust result represents the model's answer. See [Smoke.lean](Smoke.lean) for the minimal shape.
 
-[The audit](Audit.lean) checks that the theorem was declared by the proof file, its statement mentions a generated declaration, and its transitive axiom dependencies stay within the same three foundational axioms as the model. Review the statement for the intended function, preconditions, and success or error guarantee. Coverage is limited to the registered theorems. Adding Rust source with an empty registry fails the job.
+[The audit](Audit.lean) checks that the theorem was declared by the proof file, its statement directly names every registered function defined in the fresh extraction, and its transitive axiom dependencies stay within the same three foundational axioms as the model. A name check cannot establish the strength of a claim. Review its preconditions, result and failure cases. Coverage is limited to the registered theorems. Adding Rust source with an empty registry fails the job.
 
 ## Run locally
 
