@@ -479,16 +479,18 @@ private structure Contracts (x y : Relations) : Prop where
   loss : ∃ v, h.call carry (x.lost.deref, y.lost.deref, x.links.deref, false) = .ok v ∧
     lost A v = (lost A x.lost).union ((links A B x.links).join (lost B y.lost))
 
-private theorem assemble (x y : Relations) (ok : Contracts A B C f g h cut join carry x y) :
-    ∃ out, Relations.assemble f g h x y cut join carry = .ok out ∧
-      readRelations A C out = (readRelations A B x).comp (readRelations B C y) := by
+private theorem assemble {U : Type} (x y : Extracted.summary.Summary U)
+    (ok : Contracts A B C f g h cut join carry x.relations y.relations) :
+    ∃ out, Extracted.summary.Summary.assemble f g h x y cut join carry = .ok out ∧
+      out.source = x.source ∧ out.target = y.target ∧
+      readRelations A C out.relations = (readRelations A B x.relations).comp (readRelations B C y.relations) := by
   obtain ⟨a, ha, ea⟩ := ok.forward
   obtain ⟨b, hb, eb⟩ := ok.reverse
   obtain ⟨c, hc, ec⟩ := ok.link
   obtain ⟨d, hd, ed⟩ := ok.birth
   obtain ⟨e, he, ee⟩ := ok.loss
-  refine ⟨⟨a, b, c, d, e⟩, ?_, ?_⟩
-  · simp [Relations.assemble, ha, hb, hc, hd, he]
+  refine ⟨⟨x.source, y.target, ⟨a, b, c, d, e⟩⟩, ?_, rfl, rfl, ?_⟩
+  · simp [Extracted.summary.Summary.assemble, ha, hb, hc, hd, he]
   · simp only [readRelations, Summary.comp, ea, eb, ec, ed, ee]
 
 private def version {U : Type} (s : Extracted.step.Space U) : Version U :=
@@ -582,22 +584,27 @@ theorem refines :
       WP.spec (a.push_edit s t r.diagonal e) (fun b => adds a b r s t)) ∧
     (∀ len : U64, A.size = len.val →
       ∃ out, Relations.diagonal len = .ok out ∧ readRelations A A out = Summary.identity A) ∧
-    (∀ x y, Contracts A B C f g h cut join carry x y →
-      ∃ out, Relations.assemble f g h x y cut join carry = .ok out ∧
-        readRelations A C out = (readRelations A B x).comp (readRelations B C y)) ∧
-    (∀ x y z, Contracts A B C f g h cut join carry x y → Contracts B C D f g h cut join carry y z →
-      (∀ xy, Relations.assemble f g h x y cut join carry = .ok xy →
-        Contracts A C D f g h cut join carry xy z) →
-      (∀ yz, Relations.assemble f g h y z cut join carry = .ok yz →
-        Contracts A B D f g h cut join carry x yz) →
-      ∃ xy yz l r, Relations.assemble f g h x y cut join carry = .ok xy ∧
-        Relations.assemble f g h y z cut join carry = .ok yz ∧
-        Relations.assemble f g h xy z cut join carry = .ok l ∧
-        Relations.assemble f g h x yz cut join carry = .ok r ∧
-        readRelations A D l = readRelations A D r) := by
+    (∀ (U : Type) (x y : Extracted.summary.Summary U),
+      Contracts A B C f g h cut join carry x.relations y.relations →
+      ∃ out, Extracted.summary.Summary.assemble f g h x y cut join carry = .ok out ∧
+        out.source = x.source ∧ out.target = y.target ∧
+        readRelations A C out.relations = (readRelations A B x.relations).comp (readRelations B C y.relations)) ∧
+    (∀ (U : Type) (x y z : Extracted.summary.Summary U),
+      Contracts A B C f g h cut join carry x.relations y.relations →
+      Contracts B C D f g h cut join carry y.relations z.relations →
+      (∀ xy, Extracted.summary.Summary.assemble f g h x y cut join carry = .ok xy →
+        Contracts A C D f g h cut join carry xy.relations z.relations) →
+      (∀ yz, Extracted.summary.Summary.assemble f g h y z cut join carry = .ok yz →
+        Contracts A B D f g h cut join carry x.relations yz.relations) →
+      ∃ xy yz l r, Extracted.summary.Summary.assemble f g h x y cut join carry = .ok xy ∧
+        Extracted.summary.Summary.assemble f g h y z cut join carry = .ok yz ∧
+        Extracted.summary.Summary.assemble f g h xy z cut join carry = .ok l ∧
+        Extracted.summary.Summary.assemble f g h x yz cut join carry = .ok r ∧
+        l.source = x.source ∧ l.target = z.target ∧ r.source = x.source ∧ r.target = z.target ∧
+        readRelations A D l.relations = readRelations A D r.relations) := by
   refine ⟨fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
     fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
-    push_cuts, push_edit, identity A, assemble A B C f g h cut join carry, ?_⟩
+    push_cuts, push_edit, identity A, fun _ => assemble A B C f g h cut join carry, ?_⟩
   · intro U b out ok
     rw [builder_finish b] at ok
     simp only [Result.ok.injEq] at ok
@@ -615,9 +622,10 @@ theorem refines :
     refine ⟨b, ?_, adds_union A B a b r addsB⟩
     cases r
     simp [Relations.push_record, decode_diagonal, he, run]
-  intro x y z hxy hyz left right
-  obtain ⟨xy, p, ep⟩ := assemble A B C f g h cut join carry x y hxy
-  obtain ⟨yz, q, eq⟩ := assemble B C D f g h cut join carry y z hyz
-  obtain ⟨l, hl, el⟩ := assemble A C D f g h cut join carry xy z (left xy p)
-  obtain ⟨r, hr, er⟩ := assemble A B D f g h cut join carry x yz (right yz q)
-  exact ⟨xy, yz, l, r, p, q, hl, hr, by rw [el, er, ep, eq, Summary.assoc]⟩
+  intro U x y z hxy hyz left right
+  obtain ⟨xy, p, eps, _, ep⟩ := assemble A B C f g h cut join carry x y hxy
+  obtain ⟨yz, q, _, eqt, eq⟩ := assemble B C D f g h cut join carry y z hyz
+  obtain ⟨l, hl, els, elt, el⟩ := assemble A C D f g h cut join carry xy z (left xy p)
+  obtain ⟨r, hr, ers, ert, er⟩ := assemble A B D f g h cut join carry x yz (right yz q)
+  exact ⟨xy, yz, l, r, p, q, hl, hr, els.trans eps, elt, ers, ert.trans eqt,
+    by rw [el, er, ep, eq, Summary.assoc]⟩
