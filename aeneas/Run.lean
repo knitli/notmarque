@@ -23,7 +23,7 @@ theorem refines :
     cases es : U64.checked_add a.source b.source <;>
       cases et : U64.checked_add a.target b.target <;>
       simp only [es] at hs <;> simp only [et] at ht <;>
-      simp [Lengths.checked_add, es, et, exactSum] <;> grind
+      simp [Lengths.checked_add, Aeneas.Std.lift, es, et, exactSum] <;> grind
   · intro r m n i j hm hn
     simp [cut_matches, Marque.Run.cuts, ← hm, ← hn, UScalar.eq_equiv]
     split_ifs <;> simp_all <;> grind
