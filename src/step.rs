@@ -203,29 +203,11 @@ impl<U> Builder<U> {
                 actual,
             });
         }
-        let mut start = self.lengths();
+        let start = self.lengths();
         event_end(start, actual, self.declared())?;
         let first = self.records.len();
         // Every prefix fits the checked event ends. Changed output is a subset of target output.
-        for &run in runs {
-            let width = run.lengths();
-            let source = start.source..start.source + width.source;
-            let target = start.target..start.target + width.target;
-            start = Lengths {
-                source: source.end,
-                target: target.end,
-            };
-            self.records.push(Record {
-                run,
-                source,
-                target,
-                event: self.events.len(),
-                changed_offset: self.changed,
-            });
-            if !matches!(run, Run::Keep(_)) {
-                self.changed += width.target;
-            }
-        }
+        self.append_records(runs, start, Run::lengths);
         self.events.push(Event {
             reference: EventRef {
                 step: self.key,
@@ -235,6 +217,33 @@ impl<U> Builder<U> {
             records: first..self.records.len(),
         });
         Ok(())
+    }
+
+    fn append_records(
+        &mut self,
+        runs: &[Run],
+        mut start: Lengths,
+        widths: impl Fn(Run) -> Lengths,
+    ) {
+        for &r in runs {
+            let width = widths(r);
+            let source = start.source..start.source + width.source;
+            let target = start.target..start.target + width.target;
+            start = Lengths {
+                source: source.end,
+                target: target.end,
+            };
+            self.records.push(Record {
+                run: r,
+                source,
+                target,
+                event: self.events.len(),
+                changed_offset: self.changed,
+            });
+            if !matches!(r, Run::Keep(_)) {
+                self.changed += width.target;
+            }
+        }
     }
 
     pub fn finish(self) -> Result<Step<U>, BuildError> {

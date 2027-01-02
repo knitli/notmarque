@@ -546,7 +546,142 @@ private theorem compatible {U : Type} (a b : Extracted.step.Space U) :
       else .Err .IncompatibleSpace) := by
   simp [check_space, space_eq, apply_ite Result.ok]
 
+private abbrev AppendLengths := Extracted.run.Lengths
+private abbrev AppendRun := Extracted.run.Run
+private abbrev AppendRecord := Extracted.step.Record
+
+private def widthMatches (r : AppendRun) (width : AppendLengths) : Prop :=
+  width.source.val = (decodeRun r).old ∧ width.target.val = (decodeRun r).new
+
+private def changedWidth (r : AppendRun) : Nat :=
+  match r with
+  | .Keep _ => 0
+  | _ => (decodeRun r).new
+
+private def eventOffsets (event : Usize) (endChanged : Nat) : Nat → List AppendRecord → Prop
+  | changed, [] => changed = endChanged
+  | changed, r :: rs => r.event = event ∧ r.changed_offset.val = changed ∧
+      eventOffsets event endChanged (changed + changedWidth r.run) rs
+
+private theorem recordsPacked_append {s t m n e f : Nat} {rs tail : List AppendRecord}
+    (before : recordsPacked m n s t rs) (after : recordsPacked e f m n tail) :
+    recordsPacked e f s t (rs ++ tail) := by
+  induction rs generalizing s t with
+  | nil =>
+    obtain ⟨rfl, rfl⟩ := before
+    exact after
+  | cons r rs ih =>
+    obtain ⟨hs, ht, fit, rest⟩ := before
+    exact ⟨hs, ht, fit, ih rest⟩
+
+private def appendResult (before : Vec AppendRecord) (changed : U64) (start : AppendLengths)
+    (event : Usize) (runs : List AppendRun) (out : Vec AppendRecord) (endChanged : U64) : Prop :=
+  ∃ tail, out.val = before.val ++ tail ∧ tail.map (·.run) = runs ∧
+    recordsPacked (start.source.val + sourceLen (runs.map decodeRun))
+      (start.target.val + targetLen (runs.map decodeRun)) start.source.val start.target.val tail ∧
+    eventOffsets event endChanged.val changed.val tail
+
+set_option maxHeartbeats 1000000 in
+private theorem buildAppend {U F : Type} (cb : Fn F AppendRun AppendLengths) (widths : F)
+    (runs : Slice AppendRun) (base : Extracted.step.Builder U)
+    (projects : ∀ r ∈ runs.val, ∃ w, cb.call widths r = .ok w ∧ widthMatches r w)
+    (records : Vec AppendRecord) (changed : U64) (start : AppendLengths) (i : Nat)
+    (rs : List AppendRun) (rest : runs.val.drop i = rs)
+    (room : records.val.length + rs.length ≤ Usize.max)
+    (hs : start.source.val + sourceLen (rs.map decodeRun) ≤ U64.max)
+    (ht : start.target.val + targetLen (rs.map decodeRun) ≤ U64.max)
+    (hc : changed.val ≤ start.target.val) :
+    ∃ out endChanged,
+      Extracted.step.Builder.append_records_loop cb ⟨runs, i⟩
+        { base with records, changed } start widths = .ok { base with records := out, changed := endChanged } ∧
+      appendResult records changed start base.events.len rs out endChanged := by
+  induction rs generalizing records changed start i with
+  | nil =>
+    have stop := Nat.not_lt.mpr (List.drop_eq_nil_iff.mp rest)
+    have next : core.slice.iter.IteratorSliceIter.next ⟨runs, i⟩ = .ok (none, ⟨runs, i⟩) := by
+      simp [core.slice.iter.IteratorSliceIter.next, stop]
+    refine ⟨records, changed, ?_, [], by simp, rfl, ?_, rfl⟩
+    · unfold Extracted.step.Builder.append_records_loop
+      rw [loop.eq_1]
+      simp [Extracted.step.Builder.append_records_loop.body, next]
+    · simp [recordsPacked, sourceLen, targetLen]
+  | cons r rs ih =>
+    have lt : i < runs.val.length := by
+      by_contra! ge
+      simp [List.drop_eq_nil_of_le ge] at rest
+    rw [List.drop_eq_getElem_cons lt, List.cons.injEq] at rest
+    have next : core.slice.iter.IteratorSliceIter.next ⟨runs, i⟩ = .ok (some r, ⟨runs, i + 1⟩) := by
+      simp [core.slice.iter.IteratorSliceIter.next, lt, ← rest.1]
+      rfl
+    obtain ⟨w, call, ws, wt⟩ := projects r (rest.1 ▸ List.getElem_mem lt)
+    simp only [List.map_cons, sourceLen, targetLen, List.sum_cons] at hs ht
+    obtain ⟨se, es, vs⟩ := success (UScalar.add_spec (x := start.source) (y := w.source) (by simp; omega))
+    obtain ⟨te, et, vt⟩ := success (UScalar.add_spec (x := start.target) (y := w.target) (by simp; omega))
+    let record : AppendRecord := ⟨r, ⟨start.source, se⟩, ⟨start.target, te⟩, base.events.len, changed⟩
+    obtain ⟨nextRecords, push, appended⟩ := success (Vec.push_spec records record (by simp at room; omega))
+    have nr : nextRecords.val.length + rs.length ≤ Usize.max := by simp at room; simp [appended]; omega
+    have incr :
+        ∃ c, (if (match r with | .Keep _ => true | _ => false) then .ok changed
+            else changed + w.target) = .ok c ∧ c.val = changed.val + changedWidth r := by
+      cases r
+      all_goals
+        first
+        | exact ⟨changed, rfl, by simp [changedWidth]⟩
+        | obtain ⟨c, ec, vc⟩ := success
+            (UScalar.add_spec (x := changed) (y := w.target) (by simp; omega))
+          exact ⟨c, ec, by simp only [changedWidth]; omega⟩
+    obtain ⟨c, ec, vc⟩ := incr
+    have bound : c.val ≤ te.val := by
+      cases r <;> simp only [changedWidth] at vc <;> omega
+    obtain ⟨out, endChanged, run, tail, htail, rtail, ptail, otail⟩ :=
+      ih nextRecords c ⟨se, te⟩ (i + 1) rest.2 nr
+        (by change se.val + ((rs.map decodeRun).map Run.old).sum ≤ _; omega)
+        (by change te.val + ((rs.map decodeRun).map Run.new).sum ≤ _; omega) bound
+    refine ⟨out, endChanged, ?_, record :: tail, ?_, by simp [record, rtail], ?_, ?_⟩
+    · unfold Extracted.step.Builder.append_records_loop at run ⊢
+      rw [loop.eq_1]
+      cases r <;> simp at ec
+      · rw [← ec] at run
+        simpa [Extracted.step.Builder.append_records_loop.body, next, call, es, et, record, push] using run
+      all_goals
+        simpa [Extracted.step.Builder.append_records_loop.body, next, call, es, et, record, push, ec] using run
+    · simp [htail, appended, List.append_assoc]
+    · refine ⟨rfl, rfl, ⟨by simpa [record, ← ws] using vs, by simpa [record, ← wt] using vt⟩, ?_⟩
+      dsimp only at ptail
+      rw [ws] at vs
+      rw [wt] at vt
+      simpa only [record, List.map_cons, sourceLen, targetLen, List.sum_cons, ← Nat.add_assoc, ← vs, ← vt] using ptail
+    · exact ⟨rfl, rfl, vc ▸ otail⟩
+
+private theorem changed_bound {event : Usize} {s t m n changed final : Nat} {rs : List AppendRecord}
+    (packed : recordsPacked m n s t rs) (offsets : eventOffsets event final changed rs)
+    (bound : changed ≤ t) : final ≤ n := by
+  induction rs generalizing s t changed with
+  | nil =>
+    obtain ⟨_, rfl⟩ := packed
+    exact (show changed = final from offsets) ▸ bound
+  | cons r rs ih =>
+    obtain ⟨_, _, _, rest⟩ := packed
+    obtain ⟨_, _, tail⟩ := offsets
+    apply ih rest tail
+    exact Nat.add_le_add bound (by unfold changedWidth; split <;> simp)
+
 theorem refines :
+    (∀ (U F : Type) (cb : Fn F AppendRun AppendLengths) (widths : F)
+      (b : Extracted.step.Builder U) (runs : Slice AppendRun) (start : AppendLengths),
+      (∀ r ∈ runs.val, ∃ w, cb.call widths r = .ok w ∧ widthMatches r w) →
+      recordsPacked start.source.val start.target.val 0 0 b.records.val →
+      b.records.val.length + runs.val.length ≤ Usize.max →
+      start.source.val + sourceLen (runs.val.map decodeRun) ≤ U64.max →
+      start.target.val + targetLen (runs.val.map decodeRun) ≤ U64.max →
+      b.changed.val ≤ start.target.val →
+      ∃ out,
+        Extracted.step.Builder.append_records cb b runs start widths = .ok out ∧
+        out = { b with records := out.records, changed := out.changed } ∧
+        appendResult b.records b.changed start b.events.len runs.val out.records out.changed ∧
+        out.changed.val ≤ start.target.val + targetLen (runs.val.map decodeRun) ∧
+        recordsPacked (start.source.val + sourceLen (runs.val.map decodeRun))
+          (start.target.val + targetLen (runs.val.map decodeRun)) 0 0 out.records.val) ∧
     (∀ (U : Type) (b : Extracted.step.Builder U), b.lengths = .ok (actualLengths b)) ∧
     (∀ (U : Type) (b : Extracted.step.Builder U),
       let expected : Extracted.run.Lengths := ⟨b.source.len, b.target.len⟩
@@ -620,10 +755,22 @@ theorem refines :
         Extracted.summary.Summary.assemble f g h x yz cut join carry = .ok r ∧
         l.source = x.source ∧ l.target = z.target ∧ r.source = x.source ∧ r.target = z.target ∧
         readRelations A D l.relations = readRelations A D r.relations) := by
-  refine ⟨fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl,
+  refine ⟨?_, fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl,
     fun _ => space_eq, fun _ => compatible, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
     fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
     push_cuts, push_edit, identity A, fun _ => assemble A B C f g h cut join carry, ?_⟩
+  · intro U F cb widths b runs start projects packed room hs ht hc
+    obtain ⟨out, endChanged, run, result⟩ :=
+      buildAppend cb widths runs b projects b.records b.changed start 0 runs.val rfl room hs ht hc
+    have rebuild : { b with records := b.records, changed := b.changed } = b := by cases b; rfl
+    refine ⟨{ b with records := out, changed := endChanged }, ?_, rfl, result, ?_⟩
+    · simpa [Extracted.step.Builder.append_records, SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,
+        rebuild] using run
+    · obtain ⟨tail, eq, _, fit, offsets⟩ := result
+      refine ⟨changed_bound fit offsets hc, ?_⟩
+      change recordsPacked _ _ 0 0 out.val
+      rw [eq]
+      exact recordsPacked_append packed fit
   · intro U b out ok
     rw [builder_finish b] at ok
     simp only [Result.ok.injEq] at ok
