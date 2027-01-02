@@ -121,9 +121,9 @@ jobs:
             --output "$icu/icu.tgz"
           echo "9ceb5bd2f8f876972ac2a48f6471ab10be45cf98d7d5db6d9fce055f4840e47f  $icu/icu.tgz" | sha256sum --check -
           tar -xzf "$icu/icu.tgz" -C "$icu"
-          lib=$(find "$icu" -name libicuuc.so.79.1 -printf '%h')
-          test -f "$lib/libicuuc.so.79.1"
-          c++ -std=c++17 tests/icu.cpp -I"$lib/../include" -L"$lib" -licuuc -o "$icu/edits"
+          prefix="$icu/icu/usr/local"
+          lib="$prefix/lib"
+          c++ -std=c++17 tests/icu.cpp -I"$prefix/include" -L"$lib" -Wl,-rpath-link,"$lib" -licuuc -o "$icu/edits"
           LD_LIBRARY_PATH="$lib" "$icu/edits" > "$icu/edits.txt"
           ICU_EDITS="$icu/edits.txt" cargo test --locked --test icu -- --include-ignored
 
