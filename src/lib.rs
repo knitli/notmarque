@@ -174,3 +174,6 @@ pub use run::{Lengths, OutOfBounds, Run};
 extern crate alloc;
 mod step;
 pub use step::{BuildError, Builder, Bytes, Event, EventRef, Record, Space, Step};
+
+mod query;
+pub use query::{Coarse, CutSet};

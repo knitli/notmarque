@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine iteration and path evidence. Span queries and history composition remain in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement and unit evidence. Span queries and history composition remain in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -27,6 +27,8 @@ builder.insert_chunks(11, [1, 0, 1]).unwrap();
 let step = builder.finish().unwrap();
 assert_eq!(step.fine()[1].target, 1..3);
 assert_eq!(step.events()[1].records, 1..2);
+assert_eq!(step.forward_cut(1).unwrap().ranges(), &[1..=1, 3..=3]);
+assert_eq!(step.icu_forward_index(1), Ok(3));
 ```
 
 Use `Builder::group` for a structured edit. Its optional claim stays on the event. Failed appends leave prior records intact and `finish` requires exact coverage of both versions. The default unit is bytes. Use a common marker type on both spaces for other units.
@@ -35,11 +37,28 @@ Use `Builder::group` for a structured edit. Its optional claim stays on the even
 
 Ask `run.permits_cut(i, j)` about a cursor and `run.link(i, j)` about a pair of units. A final cut is valid even at `u64::MAX`. A unit at that same offset is out of bounds. Use `run.flip()` for reverse placement.
 
+[Step queries](src/query.rs) return every permitted cut in the opposite space as disjoint inclusive ranges. In the example, cut 2 is inside the atomic insertion. Two separate one-byte insertions would make it reachable. Use `reverse_cut` for the other direction. Use `step.link(i, j)` for evidence between two units.
+
+`fine()` preserves every reported run. `coarse()` groups adjacent changes or keeps and retains the corresponding fine indices. Both views can omit keeps with `fine_changes()` or `coarse_changes()`.
+
+`icu_forward_index` and `icu_reverse_index` implement ICU's single-step fine index convention on valid offsets. An aligned change maps an interior cut to the corresponding offset under exact placement, but to the end under the ICU convention. This policy makes no claim about merging ICU edits.
+
 For a single source and destination unit, `Evidence` keeps every distinct pair of alignment and derivation claims. Use `join` for paths through one shared intermediate unit and `union` to combine the results across intermediates. Joining after pooling intermediates can create a path that never existed.
 
 `report()` returns `None` when there is no path. Otherwise, one certified path gives `Some(Known)`. If none certifies the pair, any uncertainty gives `Some(Unknown)`. Only unanimous exclusion gives `Some(Absent)`. A known derivation of an opaque block leaves the individual units uncertain.
 
 Run `cargo test --locked` for the [example](src/lib.rs) and [exhaustive tests](tests/evidence.rs). The crate uses only `core` and `alloc`.
+
+### Optional ICU comparison
+
+With ICU4C 79.1 headers and libraries available through `pkg-config`, compare all short test sequences with the C++ implementation. This check runs locally on demand.
+
+```sh
+mkdir -p target
+c++ -std=c++17 tests/icu.cpp $(pkg-config --cflags --libs icu-uc) -o target/icu-edits
+target/icu-edits > target/icu.txt
+ICU_EDITS="$PWD/target/icu.txt" cargo test --locked --test icu -- --ignored
+```
 
 ## Verify the specification
 
