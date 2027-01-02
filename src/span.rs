@@ -97,6 +97,22 @@ pub(crate) fn overlap(start: u64, end: u64, lo: u64, hi: u64) -> Option<(u64, u6
     }
 }
 
+pub(crate) fn project(
+    diagonal: bool,
+    input_start: u64,
+    output: (u64, u64),
+    common: (u64, u64),
+) -> (u64, u64) {
+    if diagonal {
+        (
+            output.0 + (common.0 - input_start),
+            output.0 + (common.1 - input_start),
+        )
+    } else {
+        output
+    }
+}
+
 impl Record {
     fn restrict(&self, query: &Range<u64>, reverse: bool) -> Option<Correspondence> {
         let side = self.axes(reverse).0;

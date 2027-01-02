@@ -1,6 +1,8 @@
 use crate::{
     Bytes, CutSet, Evidence, HistoryError, Label, Link, OutOfBounds, Run, Space, Span, SpanError,
-    Step, TraceDirection, span::overlap, trace::regions,
+    Step, TraceDirection,
+    span::{overlap, project},
+    trace::regions,
 };
 use alloc::{vec, vec::Vec};
 use core::{fmt, ops::Range};
@@ -175,16 +177,12 @@ impl CutBlock {
         }
     }
 
-    fn project(self, common: Closed, back: bool) -> Closed {
-        let (a, b) = if back {
-            (self.to, self.from)
-        } else {
-            (self.from, self.to)
-        };
-        if self.diagonal {
-            (b.0 + (common.0 - a.0), b.0 + (common.1 - a.0))
-        } else {
-            b
+    fn join(self, next: Self) -> Self {
+        let common = common_cuts(self.to.0, self.to.1, next.from.0, next.from.1);
+        Self {
+            from: project(self.diagonal, self.to.0, self.from, common),
+            to: project(next.diagonal, next.from.0, next.to, common),
+            diagonal: self.diagonal && next.diagonal,
         }
     }
 
@@ -195,14 +193,7 @@ impl CutBlock {
             right,
             |x| x.to,
             |y| y.from,
-            |x, y| {
-                let common = common_cuts(x.to.0, x.to.1, y.from.0, y.from.1);
-                blocks.push(Self {
-                    from: x.project(common, true),
-                    to: y.project(common, false),
-                    diagonal: x.diagonal && y.diagonal,
-                });
-            },
+            |x, y| blocks.push(x.join(*y)),
         );
         blocks.sort_unstable();
         blocks.dedup();
@@ -221,7 +212,7 @@ impl CutBlock {
         let ranges = blocks
             .iter()
             .filter(|b| b.from.0 <= cut && cut <= b.from.1)
-            .map(|b| b.project((cut, cut), false))
+            .map(|b| project(b.diagonal, b.from.0, b.to, (cut, cut)))
             .collect();
         Ok(CutSet::from_intervals(output, ranges))
     }
