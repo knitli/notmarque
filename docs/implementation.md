@@ -35,9 +35,15 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 
 - `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The generated mutable closure also fails Lean type checking, including with move capture. The extracted sweep accepts any sorted permutation and agrees with replaying the same sequence of callbacks from any initial state.
 - `Relations::from_records` formerly reached the mutable callback for `Vec::dedup_by`, whose lifetime constraints blocked translation. The production terminal scan now compacts a slice in place. Lean checks the returned length and exact retained prefix. Standard library sorting, truncating to that length and adjacent cut deduplication remain outside the extraction.
-- Extracting `History::compact` still reaches the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
+- Extracting `History::compact` still reaches the function arguments of the memoized fold. The [cache policy](../aeneas/HistoryCache.lean) is checked separately from pointer selection, the map implementation and left-to-right recursion.
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
+
+### Tool choices
+
+Keep fresh extraction from the Rust checkout. [lean-rust and cargo-lean-rust](https://docs.rs/crate/lean-rust/0.5.0) also use Charon and Aeneas. [LemmaKit](https://docs.rs/crate/lemmakit/0.2.0) can compare theorem statements across revisions, but its Rust scanner targets flat libraries. [cargo-proofs](https://github.com/proofs-rs/cargo-proofs) records proof evidence for publication. None resolves the translation failures above.
+
+The sweep keeps its mutable output vector. Passing the vector by value through each callback produced valid Lean but repeatedly slowed release builds on a large sparse composition. Revisit extraction of the outer closure when Aeneas can elaborate its generated `FnMut` implementation.
 
 ## Reproduce the checkpoint
 
