@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement and unit evidence. Span queries and history composition remain in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. Multi-step composition remains in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -42,6 +42,10 @@ Ask `run.permits_cut(i, j)` about a cursor and `run.link(i, j)` about a pair of 
 `fine()` preserves every reported run. `coarse()` groups adjacent changes or keeps and retains the corresponding fine indices. Both views can omit keeps with `fine_changes()` or `coarse_changes()`.
 
 `icu_forward_index` and `icu_reverse_index` implement ICU's single-step fine index convention on valid offsets. An aligned change maps an interior cut to the corresponding offset under exact placement, but to the end under the ICU convention. This policy makes no claim about merging ICU edits.
+
+For a [span query](src/span.rs), create a half-open span with `step.source().span(start..end)` and pass it to `step.forward_span`. Use the target space with `reverse_span`. Both return fragments in the original source-to-target orientation, including the producer event, fine record index and primitive index within the event.
+
+An empty span traces no content. A partial query clips both sides of a copied or aligned fragment, but keeps the entire opposite block of an opaque replacement. Explicit insertions and deletions identify the affected range and offsets local to the primitive.
 
 For a single source and destination unit, `Evidence` keeps every distinct pair of alignment and derivation claims. Use `join` for paths through one shared intermediate unit and `union` to combine the results across intermediates. Joining after pooling intermediates can create a path that never existed.
 

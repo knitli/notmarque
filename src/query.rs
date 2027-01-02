@@ -70,7 +70,7 @@ impl Record {
     pub fn changed(&self) -> bool {
         !matches!(self.run, Run::Keep(_))
     }
-    fn axes(&self, reverse: bool) -> (&Range<u64>, &Range<u64>) {
+    pub(crate) fn axes(&self, reverse: bool) -> (&Range<u64>, &Range<u64>) {
         if reverse {
             (&self.target, &self.source)
         } else {
@@ -148,7 +148,7 @@ impl<U> Step<U> {
         self.place(j, true)
     }
 
-    fn spaces(&self, reverse: bool) -> (Space<U>, Space<U>) {
+    pub(crate) fn spaces(&self, reverse: bool) -> (Space<U>, Space<U>) {
         if reverse {
             (self.target(), self.source())
         } else {
@@ -175,7 +175,7 @@ impl<U> Step<U> {
             if i < a.start {
                 break;
             }
-            let diagonal = matches!(r.run, Run::Keep(_) | Run::Aligned(..));
+            let diagonal = r.run.diagonal();
             match placement(a.end - a.start, b.end - b.start, diagonal, i - a.start) {
                 Placement::At(offset) => {
                     let cut = b.start + offset;
