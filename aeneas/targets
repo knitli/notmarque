@@ -5,3 +5,4 @@ marque query.placement Placement.lean
 marque span.overlap,summary.common_cuts Span.lean
 marque history.check_join History.lean
 marque summary.CutBlock.join,trace.Link.join Blocks.lean
+marque summary.pivot,summary.reached Sweep.lean

@@ -24,7 +24,9 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 The proofs check that projection fits in `u64`, the output remains valid, and each output pair has a common intermediate witness and vice versa. A link carries the composed label of that same path. `Link::join` handles disjoint inputs itself. The cut proof assumes the overlap required by the caller. For triples, Lean skips disjoint cuts and propagates empty results, then proves that both groupings of the extracted pair joins give equal relations.
 
-This leaves the Rust sweep that selects pairs, normalization, terminal propagation and the assembly of `Summary::then` outside the proof. Rust tests compare those operations with retained histories and Lean fixtures.
+[Sweep.lean](Sweep.lean) checks the extracted pivot and inclusive endpoint decisions. For valid intervals sorted by start, the Lean traversal emits the same weighted pairs as filtering the Cartesian product. Giving one pair of input occurrences weight one and all others zero checks its exact multiplicity, even when several intervals have the same coordinates.
+
+Rust sorting, slice traversal, callback wiring, normalization, terminal propagation and assembly of `Summary::then` remain outside the extracted proofs. An indexed Rust oracle checks the actual sweep before deduplication. The integration tests compare the resulting summaries with retained histories and Lean fixtures.
 
 [History.lean](History.lean) checks how composition handles endpoint compatibility and overflow of the occurrence count. Rust tests cover the endpoint comparison, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 

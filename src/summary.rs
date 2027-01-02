@@ -90,8 +90,32 @@ fn cells(r: &Range<u64>) -> Closed {
     (r.start, r.end - 1)
 }
 
-// Emit every overlapping pair once, using the later start as the witness.
-// Ties belong to the first pass. Ends need not be monotone.
+enum Pivot {
+    Left(u64),
+    Right(u64),
+}
+
+fn pivot(left: Closed, right: Closed) -> Pivot {
+    if left.0 <= right.0 {
+        Pivot::Left(left.1)
+    } else {
+        Pivot::Right(right.1)
+    }
+}
+
+fn reached(start: u64, limit: u64) -> bool {
+    start <= limit
+}
+
+fn visit_prefix<T>(rows: &[(Closed, &T)], limit: u64, mut emit: impl FnMut(&T)) {
+    for &((start, _), row) in rows {
+        if !reached(start, limit) {
+            break;
+        }
+        emit(row);
+    }
+}
+
 fn pairs<A, B>(
     left: &[A],
     right: &[B],
@@ -106,22 +130,21 @@ fn pairs<A, B>(
     let mut ys: Vec<_> = right.iter().map(|y| (b(y), y)).collect();
     xs.sort_unstable_by_key(|((start, _), _)| *start);
     ys.sort_unstable_by_key(|((start, _), _)| *start);
-    for &((lo, hi), x) in &xs {
-        let first = ys.partition_point(|((start, _), _)| *start < lo);
-        for &((start, _), y) in &ys[first..] {
-            if start > hi {
-                break;
+    let (mut left, mut right) = (xs.as_slice(), ys.as_slice());
+    // The earlier head can only meet the opposite prefix that starts by its end.
+    // Retiring just that head keeps equal starts and duplicate occurrences distinct.
+    while let (Some((&(a, x), tail_x)), Some((&(b, y), tail_y))) =
+        (left.split_first(), right.split_first())
+    {
+        match pivot(a, b) {
+            Pivot::Left(limit) => {
+                visit_prefix(right, limit, |other| emit(x, other));
+                left = tail_x;
             }
-            emit(x, y);
-        }
-    }
-    for &((lo, hi), y) in &ys {
-        let first = xs.partition_point(|((start, _), _)| *start <= lo);
-        for &((start, _), x) in &xs[first..] {
-            if start > hi {
-                break;
+            Pivot::Right(limit) => {
+                visit_prefix(left, limit, |other| emit(other, y));
+                right = tail_y;
             }
-            emit(x, y);
         }
     }
 }
@@ -434,5 +457,40 @@ impl<U> Summary<U> {
             links,
             terminals,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check_pairs(left: &[Closed], right: &[Closed]) {
+        let mut counts = vec![vec![0usize; right.len()]; left.len()];
+        let xs: Vec<_> = left.iter().copied().enumerate().collect();
+        let ys: Vec<_> = right.iter().copied().enumerate().collect();
+        pairs(&xs, &ys, |x| x.1, |y| y.1, |x, y| counts[x.0][y.0] += 1);
+        for (i, &(a, b)) in left.iter().enumerate() {
+            for (j, &(c, d)) in right.iter().enumerate() {
+                let overlap = a.max(c) <= b.min(d);
+                assert_eq!(
+                    counts[i][j],
+                    usize::from(overlap),
+                    "{i} × {j}: {a}..={b}, {c}..={d}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn each_overlapping_pair_of_occurrences_is_emitted_once() {
+        let max = u64::MAX;
+        let xs = [(5, 7), (0, max), (1, 3), (5, 7), (5, 5), (max, max), (0, 0)];
+        let ys = [(max - 1, max), (5, 5), (3, 5), (0, 0), (5, 5), (4, 4)];
+        for i in 0..=xs.len() {
+            for j in 0..=ys.len() {
+                check_pairs(&xs[..i], &ys[..j]);
+                check_pairs(&ys[..j], &xs[..i]);
+            }
+        }
     }
 }
