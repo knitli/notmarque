@@ -1,9 +1,9 @@
 use crate::{Bytes, Space, Step, Summary};
-use alloc::collections::VecDeque;
+use alloc::collections::{BTreeMap, VecDeque};
 #[cfg(not(target_has_atomic = "ptr"))]
-use alloc::rc::Rc as Shared;
+pub(crate) use alloc::rc::Rc as Shared;
 #[cfg(target_has_atomic = "ptr")]
-use alloc::sync::Arc as Shared;
+pub(crate) use alloc::sync::Arc as Shared;
 use core::{fmt, ops::Range};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,21 +120,56 @@ impl<U> History<U> {
         }
     }
 
+    // The root keeps every node alive for this traversal. Only shared nodes
+    // can appear along multiple branches, including non-sibling branches.
+    fn fold<T: Clone>(
+        &self,
+        memo: &mut BTreeMap<*const Node<U>, T>,
+        empty: fn(Space<U>) -> T,
+        leaf: &mut impl FnMut(&Step<U>) -> T,
+        join: fn(&T, &T) -> T,
+    ) -> T {
+        let shared = Shared::strong_count(&self.0) > 1;
+        let key = Shared::as_ptr(&self.0);
+        if shared && let Some(value) = memo.get(&key) {
+            return value.clone();
+        }
+        let result = match self.0.as_ref() {
+            Node::Empty(s) => empty(*s),
+            Node::Leaf(step) => leaf(step),
+            Node::Pair { left, right, .. } => join(
+                &left.fold(memo, empty, leaf, join),
+                &right.fold(memo, empty, leaf, join),
+            ),
+        };
+        if shared {
+            memo.insert(key, result.clone());
+        }
+        result
+    }
+
+    pub(crate) fn visit_keys(&self, visit: &mut impl FnMut(crate::EventRef)) {
+        self.fold(
+            &mut BTreeMap::new(),
+            |_| (),
+            &mut |step| {
+                for event in step.events() {
+                    visit(event.reference);
+                }
+            },
+            |_, _| (),
+        )
+    }
+
     /// Materialize the five endpoint relations. Drop the original history
     /// separately when its steps are no longer needed.
     pub fn compact(&self) -> Summary<U> {
-        match self.0.as_ref() {
-            Node::Empty(s) => Summary::identity(*s),
-            Node::Leaf(step) => Summary::step(step),
-            Node::Pair { left, right, .. } => {
-                let first = left.compact();
-                if Shared::ptr_eq(&left.0, &right.0) {
-                    first.compose(&first)
-                } else {
-                    first.compose(&right.compact())
-                }
-            }
-        }
+        self.fold(
+            &mut BTreeMap::new(),
+            Summary::identity,
+            &mut Summary::step,
+            Summary::compose,
+        )
     }
 
     /// Check both intermediate endpoints before eliminating identities.

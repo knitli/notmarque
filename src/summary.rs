@@ -23,6 +23,20 @@ pub struct Summary<U = Bytes> {
     lost: Vec<AnonymousTerminal>,
 }
 
+impl<U> Clone for Summary<U> {
+    fn clone(&self) -> Self {
+        Self {
+            source: self.source,
+            target: self.target,
+            forward: self.forward.clone(),
+            reverse: self.reverse.clone(),
+            links: self.links.clone(),
+            born: self.born.clone(),
+            lost: self.lost.clone(),
+        }
+    }
+}
+
 impl<U> fmt::Debug for Summary<U> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Summary")

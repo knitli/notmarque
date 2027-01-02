@@ -189,3 +189,6 @@ pub use trace::{Link, Terminal, Trace, TraceDirection, Visit};
 
 mod summary;
 pub use summary::{AnonymousTerminal, Summary, SummaryTrace};
+
+mod metadata;
+pub use metadata::{Annotated, MetadataError};
