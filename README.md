@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Multi-step content tracing and compaction remain in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Both span directions preserve paths across multiple steps. Explicit compaction remains in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -60,6 +60,10 @@ Convert a finished step with `History::from(step)`. Use `left.then(&right)` to c
 The [history tree](src/history.rs) shares immutable steps. `history.steps().enumerate()` distinguishes repeated occurrences even if the producer keys match. `history.between(i..j)` selects the steps from boundary `i` up to boundary `j`. Equal bounds give the identity at that version. A real step consisting only of keeps remains visible.
 
 Use `history.forward_cut(i)` or `history.reverse_cut(j)` across all stages. Each step maps disjoint ranges directly, even when their widths reach `u64::MAX`. Consider two opaque replacements, first two units to one and then one to three. The middle cut reaches both intermediate boundaries, so it ends up at 0 or 3. Neither 1 nor 2 is reachable.
+
+For content, pass a span in the appropriate endpoint space to `history.forward_span` or `history.reverse_span`. The [trace](src/trace.rs) exposes links in source-to-target order. Use `trace.regions()` for the union of opposite ranges. A single highlight for the final “ice” in the [PDF example](docs/edit-semantics.md#4-a-pdf-ingestion-example) would cover a removed hyphen and newline. The reverse trace gives two regions, `2..5` and `7..9`.
+
+Inspect `trace.visits` for the stage occurrences and primitive fragments along the way. The terminal paths name explicit deletions in a forward trace and insertions in a reverse trace. A unit may reach both a surviving link and a deletion. For just the evidence, use `history.link(i, j)`, `history.born(j)` or `history.lost(i)`. Empty evidence means there is no path.
 
 ### Optional ICU comparison
 
