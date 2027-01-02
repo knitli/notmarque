@@ -135,22 +135,33 @@ impl<U> History<U> {
         leaf: &mut impl FnMut(&Step<U>) -> T,
         join: fn(&T, &T) -> T,
     ) -> T {
-        let shared = Shared::strong_count(&self.0) > 1;
-        let key = Shared::as_ptr(&self.0);
-        if shared && let Some(value) = memo.get(&key) {
-            return value.clone();
-        }
-        let result = match self.0.as_ref() {
-            Node::Empty(s) => empty(*s),
-            Node::Leaf(step) => leaf(step),
-            Node::Pair { left, right, .. } => join(
-                &left.fold(memo, empty, leaf, join),
-                &right.fold(memo, empty, leaf, join),
-            ),
-        };
-        if shared {
-            memo.insert(key, result.clone());
-        }
+        let key = (Shared::strong_count(&self.0) > 1).then_some(Shared::as_ptr(&self.0));
+        let (_, result) = fold_cached(
+            memo,
+            key,
+            |memo, key| memo.get(key).cloned(),
+            {
+                #[inline(always)]
+                |memo, key, value| {
+                    memo.insert(key, value);
+                    memo
+                }
+            },
+            {
+                #[inline(always)]
+                |memo| {
+                    let result = match self.0.as_ref() {
+                        Node::Empty(s) => empty(*s),
+                        Node::Leaf(step) => leaf(step),
+                        Node::Pair { left, right, .. } => join(
+                            &left.fold(memo, empty, leaf, join),
+                            &right.fold(memo, empty, leaf, join),
+                        ),
+                    };
+                    (memo, result)
+                }
+            },
+        );
         result
     }
 
@@ -282,6 +293,25 @@ impl<U> History<U> {
             Self::pair(left, right)
         }
     }
+}
+
+// Aeneas can track writes to the memo when callbacks pass its borrow by value.
+#[inline]
+fn fold_cached<M, K, T: Clone>(
+    memo: M,
+    key: Option<K>,
+    lookup: impl FnOnce(&M, &K) -> Option<T>,
+    insert: impl FnOnce(M, K, T) -> M,
+    fold: impl FnOnce(M) -> (M, T),
+) -> (M, T) {
+    let Some(key) = key else {
+        return fold(memo);
+    };
+    if let Some(value) = lookup(&memo, &key) {
+        return (memo, value);
+    }
+    let (memo, value) = fold(memo);
+    (insert(memo, key, value.clone()), value)
 }
 
 struct Steps<'a, U> {

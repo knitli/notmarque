@@ -194,6 +194,17 @@ fn checked_spaces_and_gaps_survive_compaction() {
 }
 
 #[test]
+fn a_cached_shift_still_applies_after_an_intervening_edit() {
+    let shift = script(&[Run::replace(1, 0), Run::keep(3), Run::replace(0, 1)]);
+    let edit = script(&[Run::keep(1), Run::aligned(1, Absent), Run::keep(2)]);
+    let h = shift.then(&edit).unwrap().then(&shift).unwrap();
+    let summary = h.compact();
+    compare(&h, &summary);
+    assert_eq!(summary.link(2, 0).unwrap().report(), Some(Absent));
+    assert_eq!(summary.link(3, 1).unwrap().report(), Some(Known));
+}
+
+#[test]
 fn repeated_subtrees_keep_both_occurrences_without_flattening() {
     let mut h = script(&[Run::replace(1, 0), Run::keep(2), Run::replace(0, 1)]);
     // Each repetition removes a unit from the left and appends a fresh one.

@@ -40,11 +40,13 @@ For each overlapping terminal and link, [Blocks.lean](Blocks.lean) checks that t
 
 The same proof file checks how Rust assembles the five vectors, including reverse operand order and which terminals propagate through which links. If the five calls succeed and each satisfies its relation contract, assembly implements `Marque.Summary.comp` and both groupings give equal observations.
 
-The assembly proof takes those contracts as hypotheses. The individual proofs above do not yet establish them for the complete Rust calls. Remaining work includes connecting the sorted inputs and payload callbacks to each join, showing that existing terminals survive collection, and verifying the wrappers that supply spaces and operations.
+The assembly proof takes those contracts as hypotheses. The individual proofs above do not yet establish them for the complete Rust calls. Remaining work includes connecting the sorted inputs and payload callbacks to each join, checking that each caller supplies its existing terminals to the collector, and verifying the wrappers that supply spaces and operations.
 
 [History.lean](History.lean) checks equality of key and length pairs, the shared compatibility guard and overflow of the occurrence count. Rust tests cover passing the right endpoints, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 
 [Assembly.lean](Assembly.lean) checks that the public constructor preserves key and length and that Rust equality compares both fields for any unit type. Charon keeps the private zero-sized marker opaque. The [external type model](Assembly.TypesExternal.lean) gives it the single value of `Unit`. The proof also checks the public summary endpoint accessors and that `Summary::identity` sets both endpoints to the supplied space and denotes the model identity on that version.
+
+[HistoryCache.lean](HistoryCache.lean) checks the extracted cache policy shared by compaction and metadata traversal. Under lookup, insertion and cloning contracts, an unshared node evaluates directly, a hit returns the stored value with an unchanged map, and a miss stores the result while preserving other entries made by child folds. If keys identify their subtrees, existing entries represent their ordered histories and a fresh computation correctly evaluates a tree while preserving that invariant, the result represents the ordered history on both hits and misses. Different block layouts may represent the same answer. Pointer identity, reference counts and the recursive Rust caller remain outside extraction.
 
 [Metadata.lean](../lean/Marque/Metadata.lean) proves the agreement and grouping laws for the reference model. The sparse Rust table, host equivalence callback and shared-subtree traversal have [Rust tests](../tests/metadata.rs). They are outside the extracted proofs.
 
