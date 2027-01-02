@@ -1,18 +1,4 @@
-//! Evidence carried by paths through text transformations.
-//!
-//! A whole block can derive from another without certifying any particular
-//! pair of units inside it. Retain the joint labels until the final query.
-//!
-//! ```
-//! use marque::{Alignment::*, Derivation::*, Evidence, Label};
-//!
-//! let block = Label { alignment: Opaque, derivation: Known };
-//! let aligned = Label { alignment: Aligned, derivation: Absent };
-//! let routes: Evidence = [block, aligned].into_iter().collect();
-//! assert_eq!(routes.report(), Some(Unknown));
-//! assert_eq!(routes.iter().count(), 2);
-//! assert_eq!(Evidence::default().report(), None);
-//! ```
+#![doc = include_str!("../README.md")]
 #![no_std]
 #![forbid(unsafe_code)]
 
