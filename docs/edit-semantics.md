@@ -21,7 +21,7 @@ The [ICU 79.1 implementation](https://github.com/unicode-org/icu/blob/ddc6b66926
 
 **Proof status.** Lean proves associativity for the full endpoint summary and for the ordered history exposed by the tree. The executable finite reference model has the same endpoint answers as the history for every well-formed tree. Lean also proves [why one ordinary step is insufficient](#the-problem-survives-without-insertions-or-deletions) and [why endpoint answers cannot recover history](#history-and-equivalence). A [canonical right inverse](#a-canonical-right-inverse) now produces a minimum-cost synthetic explanation of every realizable endpoint table. See [what Lean checks](#what-lean-checks) for the exact scope.
 
-The four decisions above leave room for detailed conventions. This specification makes two explicit choices for review. It keeps every distinct pair of evidence labels across competing routes (§3), and requires overlapping metadata entries to agree before merging tables (§5).
+Rust implements all four decisions. It keeps every distinct alignment and derivation pair across competing routes (§3), and requires overlapping metadata entries to agree before merging tables (§5). See the [implementation checkpoint and next proofs](implementation.md) for regression tests and verification limits.
 
 ## 1. What breaks when we flatten
 
@@ -334,14 +334,14 @@ Copy evidence alone does not establish that a parser result is reusable. Inserti
 
 ## 5. Rust design
 
-The names below describe a proposed interface. No Rust implementation or published API is implied.
+The [Rust guide](rust.md) shows how to use these types. The storage and cost targets below describe design goals.
 
 | Concept | Responsibility |
 |---|---|
 | `Space<U>` | Caller-defined immutable version key, length and unit marker U. A position or span refers to one space. |
 | `Builder<U>` | Accept ordered records. Check cumulative lengths. Finish against the declared endpoints. |
 | `Step<U>` | Immutable fine record stream with iteration, cut placement, span tracing and event lookup. |
-| `History<U, M = ()>` | Ordered persistent tree plus optional metadata. `then` composes compatible histories. `between` selects a subchain by stage boundary. |
+| `History<U>` and `Annotated<U, M>` | Ordered persistent tree and optional metadata wrapper. `then` composes compatible histories. `between` selects a subchain by stage boundary. |
 | `Summary<U>` | Structural endpoint queries after explicit compaction. Closed under further composition. |
 | `CutSet<U>` | Sorted disjoint inclusive ranges of permitted integers. Expose membership, uniqueness, extremes and iteration over ranges. |
 | `Trace<U>` | Query-specific fragment links and event references. Allow a consumer to request the union of regions or inspect the path. |
@@ -437,9 +437,9 @@ bash lean/check.sh
 
 The [check script](../lean/check.sh) builds with warnings treated as failures, audits module coverage and axiom dependencies, compares the [exported test cases](../fixtures/README.md), runs the reconstruction examples and replays the project and its imports with Lean's own kernel. The allowed foundational axioms are `propext`, `Quot.sound` and `Classical.choice`.
 
-**Proof boundary.** The input type requires matching intermediate spaces and complete length coverage. It assumes that the producer uses immutable identifiers and truthfully describes the edits. The model does not inspect the text, authenticate the keys, establish the correctness of original PDF geometry, or validate the host's understanding of a derivation claim. Original events remain in sequence. The reference table retains anonymous introduction and loss evidence. A future implementation still has to resolve named event paths and fragment ranges from the retained steps.
+**Proof boundary.** The input type requires matching intermediate spaces and complete length coverage. It assumes that the producer uses immutable identifiers and truthfully describes the edits. The model does not inspect the text, authenticate the keys, establish the correctness of original PDF geometry, or validate the host's understanding of a derivation claim. Original events remain in sequence. The reference table retains anonymous introduction and loss evidence. Rust resolves named events and fragment ranges from the retained steps in [traces](../src/trace.rs).
 
-The executable table enumerates finite candidate pairs and labels. Use it on small fixtures. The proof gives no performance bound for a practical data structure. Input validation, overflow handling, UTF-8 boundary checks, balancing, lazy evaluation, cache implementation, compressed ranges and ICU interoperability remain implementation obligations. There is no Rust code in this specification.
+The executable table enumerates finite candidate pairs and labels. Use it on small fixtures. The proof gives no performance bound for a practical data structure. The [Aeneas guide](../aeneas/README.md) distinguishes extracted Rust proofs from test coverage. The host checks UTF-8 boundaries before slicing text.
 
 ### Verification strategy for the Rust implementation
 
