@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. Multi-step composition remains in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Multi-step content tracing and compaction remain in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -12,7 +12,7 @@ The model keeps the ordered edits by default. A caller can explicitly discard th
 
 - [Design and worked examples](docs/edit-semantics.md) cover composition, ambiguity, a PDF extraction example and the limits of flattening.
 - [Lean proof guide](lean/README.md) maps those decisions to the definitions and theorems.
-- [Conformance fixtures](fixtures/README.md) provide inputs and expected results for the future Rust tests.
+- [Conformance fixtures](fixtures/README.md) provide inputs and expected results for checking the Rust implementation.
 
 ## Try the Rust crate
 
@@ -52,6 +52,14 @@ For a single source and destination unit, `Evidence` keeps every distinct pair o
 `report()` returns `None` when there is no path. Otherwise, one certified path gives `Some(Known)`. If none certifies the pair, any uncertainty gives `Some(Unknown)`. Only unanimous exclusion gives `Some(Absent)`. A known derivation of an opaque block leaves the individual units uncertain.
 
 Run `cargo test --locked` for the [example](src/lib.rs) and [exhaustive tests](tests/evidence.rs). The crate uses only `core` and `alloc`.
+
+### Keep the original steps
+
+Convert a finished step with `History::from(step)`. Use `left.then(&right)` to compose compatible histories. Both version key and length must match at the join, including for a zero-step `History::identity(space)`.
+
+The [history tree](src/history.rs) shares immutable steps. `history.steps().enumerate()` distinguishes repeated occurrences even if the producer keys match. `history.between(i..j)` selects the steps from boundary `i` up to boundary `j`. Equal bounds give the identity at that version. A real step consisting only of keeps remains visible.
+
+Use `history.forward_cut(i)` or `history.reverse_cut(j)` across all stages. Each step maps disjoint ranges directly, even when their widths reach `u64::MAX`. Consider two opaque replacements, first two units to one and then one to three. The middle cut reaches both intermediate boundaries, so it ends up at 0 or 3. Neither 1 nor 2 is reachable.
 
 ### Optional ICU comparison
 

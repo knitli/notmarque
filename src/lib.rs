@@ -180,3 +180,6 @@ pub use query::{Coarse, CutSet};
 
 mod span;
 pub use span::{Correspondence, Fragment, Span, SpanError};
+
+mod history;
+pub use history::{History, HistoryError};
