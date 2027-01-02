@@ -2,6 +2,11 @@
 name = "marque"
 version = "0.1.0"
 edition = "2024"
+description = "Track text spans, cursor positions and derivation across edits"
 license = "MIT"
-publish = false
-description = "Track alignment and derivation through text transformations"
+repository = "https://github.com/knitli/notmarque"
+readme = "README.md"
+keywords = ["edits", "spans", "provenance", "offsets", "text"]
+categories = ["text-processing", "data-structures", "no-std"]
+publish = ["crates-io"]
+include = ["/src/", "/tests/", "/examples/", "/fixtures/edits.json", "/README.md", "/LICENSE"]

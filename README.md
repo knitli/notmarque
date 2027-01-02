@@ -1,107 +1,96 @@
-# notmarque
+# marque
 
-Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
+Track a text span through a sequence of edits, in either direction. Report the
+runs your code copied, replaced, inserted or deleted. `marque` stores lengths and
+the relationships between versions. You keep the text.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine and coarse iteration, cut placement, unit evidence and span tracing. A persistent history supports checked composition, stage selection, ordered traversal and exact cut queries in both directions. Both span directions preserve paths across multiple steps. Explicit compaction preserves endpoint answers and discards the intermediate steps in the resulting summary.
+The crate uses `no_std` with `alloc` and has no external dependencies.
 
-Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
+## Highlight the original text
 
-The model keeps the ordered edits by default. A caller can explicitly discard the history and retain exact endpoint relations, including sets of possible cursor positions, copy and derivation evidence, introductions and losses. A synthetic explanation can reproduce those relations. Only the producer's history can tell you which edits actually occurred.
+A PDF extractor returns `ofﬁ-\nce`. One pass expands the ligature `ﬁ` to `fi`.
+Another removes the hyphen and line break. The final text reads `office`.
 
-## Start here
-
-- [Design and worked examples](docs/edit-semantics.md) cover composition, ambiguity, a PDF extraction example and the limits of flattening.
-- [Lean proof guide](lean/README.md) maps those decisions to the definitions and theorems.
-- [Conformance fixtures](fixtures/README.md) provide inputs and expected results for checking the Rust implementation.
-
-## Try the Rust crate
-
-Build one step from complete logical events. This example keeps a byte and inserts two more. The two nonempty storage chunks produce a single insertion.
+Where should a search for `ice` highlight the original? Using one continuous
+range would highlight the removed characters too.
 
 ```rust
-use marque::{Builder, Run, Space};
+use marque::{Builder, History, Run, Space};
 
-let mut builder: Builder = Builder::new(7, Space::new(1, 1), Space::new(2, 3));
-builder.push(10, Run::keep(1).unwrap()).unwrap();
-builder.insert_chunks(11, [1, 0, 1]).unwrap();
-let step = builder.finish().unwrap();
-assert_eq!(step.fine()[1].target, 1..3);
-assert_eq!(step.events()[1].records, 1..2);
-assert_eq!(step.forward_cut(1).unwrap().ranges(), &[1..=1, 3..=3]);
-assert_eq!(step.icu_forward_index(1), Ok(3));
+let extracted = "ofﬁ-\nce";
+let raw = Space::new(1, extracted.len() as u64);
+let expanded = Space::new(2, 8);
+let final_text = Space::new(3, 6);
+
+let mut expand: Builder = Builder::new(10, raw, expanded);
+expand.push(0, Run::keep(2).unwrap()).unwrap();
+expand.push(1, Run::replace(3, 2).unwrap()).unwrap();
+expand.push(2, Run::keep(4).unwrap()).unwrap();
+
+let mut join = Builder::new(11, expanded, final_text);
+join.push(0, Run::keep(4).unwrap()).unwrap();
+join.push(1, Run::replace(2, 0).unwrap()).unwrap();
+join.push(2, Run::keep(2).unwrap()).unwrap();
+
+let first = History::from(expand.finish().unwrap());
+let second = History::from(join.finish().unwrap());
+let history = first.then(&second).unwrap();
+
+let ice = final_text.span(3..6).unwrap();
+let trace = history.reverse_span(ice).unwrap();
+assert_eq!(trace.regions(), [2..5, 7..9]);
+assert_eq!(extracted.get(2..5), Some("ﬁ"));
+assert_eq!(extracted.get(7..9), Some("ce"));
+
+let before_c = history.reverse_cut(4).unwrap();
+assert_eq!(before_c.ranges(), &[5..=5, 7..=7]);
 ```
 
-Use `Builder::group` for a structured edit. Its optional claim stays on the event. Failed appends leave prior records intact and `finish` requires exact coverage of both versions. The default unit is bytes. Use a common marker type on both spaces for other units.
+The trace highlights the whole ligature because the producer described the
+change as one opaque replacement. The cursor before `c` can fall on either
+side of the deleted pair. There is no placement between the two characters.
 
-[Run](src/run.rs) represents one keep, aligned change, replacement, insertion or deletion. Widths and offsets use `u64`. `Run::replace(0, 2)` creates an insertion, `Run::replace(2, 2)` creates an opaque change and `Run::replace(0, 0)` emits nothing. `Lengths::checked_add` advances both totals together or returns `None` on overflow.
+Spans are half-open. Cursor ranges include both ends. The default unit is a
+byte, so check UTF-8 boundaries before slicing a string.
 
-Ask `run.permits_cut(i, j)` about a cursor and `run.link(i, j)` about a pair of units. A final cut is valid even at `u64::MAX`. A unit at that same offset is out of bounds. Use `run.flip()` for reverse placement.
+Run [the PDF example](https://github.com/knitli/notmarque/blob/main/examples/pdf.rs)
+with `cargo run --example pdf` in the repository to see how the two regions
+select three glyph boxes supplied by a PDF extractor.
 
-[Step queries](src/query.rs) return every permitted cut in the opposite space as disjoint inclusive ranges. In the example, cut 2 is inside the atomic insertion. Two separate one-byte insertions would make it reachable. Use `reverse_cut` for the other direction. Use `step.link(i, j)` for evidence between two units.
+## Interpret the evidence
 
-`fine()` preserves every reported run. `coarse()` groups adjacent changes or keeps and retains the corresponding fine indices. Both views can omit keeps with `fine_changes()` or `coarse_changes()`.
+`history.link(i, j)` returns the distinct labels of paths between two units.
+On success, `report()` on the resulting evidence
+distinguishes known derivation, unknown derivation and explicit absence.
+An empty set reports `None`, which means no path connects the units.
 
-`icu_forward_index` and `icu_reverse_index` implement ICU's single-step fine index convention on valid offsets. An aligned change maps an interior cut to the corresponding offset under exact placement, but to the end under the ICU convention. This policy makes no claim about merging ICU edits.
+```rust
+use marque::{Alignment::*, Derivation::*, Evidence, Label};
 
-For a [span query](src/span.rs), create a half-open span with `step.source().span(start..end)` and pass it to `step.forward_span`. Use the target space with `reverse_span`. Both return fragments in the original source-to-target orientation, including the producer event, fine record index and primitive index within the event.
-
-An empty span traces no content. A partial query clips both sides of a copied or aligned fragment, but keeps the entire opposite block of an opaque replacement. Explicit insertions and deletions identify the affected range and offsets local to the primitive.
-
-For a single source and destination unit, `Evidence` keeps every distinct pair of alignment and derivation claims. Use `join` for paths through one shared intermediate unit and `union` to combine the results across intermediates. Joining after pooling intermediates can create a path that never existed.
-
-`report()` returns `None` when there is no path. Otherwise, one certified path gives `Some(Known)`. If none certifies the pair, any uncertainty gives `Some(Unknown)`. Only unanimous exclusion gives `Some(Absent)`. A known derivation of an opaque block leaves the individual units uncertain.
-
-Run `cargo test --locked` for the [example](src/lib.rs) and [exhaustive tests](tests/evidence.rs). The crate uses only `core` and `alloc`.
-
-### Keep the original steps
-
-Convert a finished step with `History::from(step)`. Use `left.then(&right)` to compose compatible histories. Both version key and length must match at the join, including for a zero-step `History::identity(space)`.
-
-The [history tree](src/history.rs) shares immutable steps. `history.steps().enumerate()` distinguishes repeated occurrences even if the producer keys match. `history.between(i..j)` selects the steps from boundary `i` up to boundary `j`. Equal bounds give the identity at that version. A real step consisting only of keeps remains visible.
-
-Use `history.forward_cut(i)` or `history.reverse_cut(j)` across all stages. Each step maps disjoint ranges directly, even when their widths reach `u64::MAX`. Consider two opaque replacements, first two units to one and then one to three. The middle cut reaches both intermediate boundaries, so it ends up at 0 or 3. Neither 1 nor 2 is reachable.
-
-For content, pass a span in the appropriate endpoint space to `history.forward_span` or `history.reverse_span`. The [trace](src/trace.rs) exposes links in source-to-target order. Use `trace.regions()` for the union of opposite ranges. A single highlight for the final “ice” in the [PDF example](docs/edit-semantics.md#4-a-pdf-ingestion-example) would cover a removed hyphen and newline. The reverse trace gives two regions, `2..5` and `7..9`.
-
-Inspect `trace.visits` for the stage occurrences and primitive fragments along the way. The terminal paths name explicit deletions in a forward trace and insertions in a reverse trace. A unit may reach both a surviving link and a deletion. For just the evidence, use `history.link(i, j)`, `history.born(j)` or `history.lost(i)`. Empty evidence means there is no path.
-
-### Keep only endpoint answers
-
-Use `let summary = history.compact();` to materialize a [summary](src/summary.rs). Drop the history separately when you no longer need it. A summary owns the two endpoint spaces, both cut relations, and the evidence for surviving, introduced and lost units. It has no steps or event keys. Its span results have anonymous terminals and no visits.
-
-Use `left.compact().then(&right.compact())` to compose summaries. If one operand is already a summary, compact only the other. Composition checks version and length. The same five relations survive either grouping, though their partition into blocks may differ. Dense relations can take more space than the original history.
-
-### Attach typed metadata
-
-Use `history.annotate([(key, payload)])` with the `EventRef` of a logical event. The [annotated history](src/metadata.rs) accepts partial tables. It rejects duplicate assignments and unknown keys. Repeated occurrences of a key share the same value. Use `tagged.get(visit.fragment.event)` for the metadata and `visit.occurrence` for the stage.
-
-`then` requires equality on every shared key. For payloads without `Eq`, use `then_by` with a stable equivalence relation per key. Equivalent values keep the left handle. Neither input changes on conflict. Cloning or combining tables copies handles to shared payloads. Attachment and slicing check event keys once per distinct subtree. Compaction can cache a shared subtree for the duration of the call. `between` keeps only the selected events’ entries.
-
-Use `map` to change payload types, `history()` to borrow the original history, and `erase()` to release this table and keep the steps. Other handles may still retain data. `compact()` returns a summary with neither metadata nor events. See the [PDF example](examples/pdf.rs) for a host-supplied geometry table.
-
-### Optional ICU comparison
-
-With ICU4C 79.1 headers and libraries available through `pkg-config`, compare all short test sequences with the C++ implementation. This check runs locally on demand.
-
-```sh
-mkdir -p target
-c++ -std=c++17 tests/icu.cpp $(pkg-config --cflags --libs icu-uc) -o target/icu-edits
-target/icu-edits > target/icu.txt
-ICU_EDITS="$PWD/target/icu.txt" cargo test --locked --test icu -- --ignored
+let block = Label { alignment: Opaque, derivation: Known };
+let aligned = Label { alignment: Aligned, derivation: Absent };
+let routes: Evidence = [block, aligned].into_iter().collect();
+assert_eq!(routes.report(), Some(Unknown));
+assert_eq!(routes.iter().count(), 2);
+assert_eq!(Evidence::default().report(), None);
 ```
 
-## Verify the specification
+## Choose what to keep
 
-Use [elan](https://github.com/leanprover/elan) or install the exact Lean release in [lean/lean-toolchain](lean/lean-toolchain). From the repository root, run
+`History` retains the ordered edits. Use `history.annotate(entries)` to attach
+typed data to event keys. Missing entries are allowed. Shared keys must agree
+when annotated histories are combined.
 
-```sh
-bash lean/check.sh
-```
+`history.compact()` produces a separate summary without steps, event keys or
+payloads. You can query the same positions and content relationships, then
+compose the summary with another summary. Keeping the original history or
+metadata is a separate choice.
 
-The [Lean checks workflow](.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually.
+The [Rust guide](https://github.com/knitli/notmarque/blob/main/docs/rust.md)
+covers more queries and the ICU comparison. See the
+[design](https://github.com/knitli/notmarque/blob/main/docs/edit-semantics.md)
+for the composition rules and the
+[verification guide](https://github.com/knitli/notmarque/blob/main/aeneas/README.md)
+for the Rust functions checked against Lean.
 
-The separate [Aeneas job](aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. It also checks both length sums, event endpoint validation and the primitive cut predicate. Rust tests cover the set representation, joins, unions and reporting.
-
-## License
-
-[MIT](LICENSE)
+[Release checklist](https://github.com/knitli/notmarque/blob/main/RELEASING.md) · [MIT license](https://github.com/knitli/notmarque/blob/main/LICENSE)
