@@ -77,8 +77,9 @@ Use `map` to change payload types, `history()` to borrow the original history, a
 
 ### Run the checks
 
-The **Rust checks** job runs the crate tests, doctests, PDF example, formatting,
-Clippy and rustdoc. A separate test package compares the public Rust API with
+The **Rust checks** job in the [CI workflow](../.github/workflows/ci.yml) runs
+the crate tests, doctests, PDF example, formatting, Clippy and rustdoc.
+A separate test package compares the public Rust API with
 [Lean’s endpoint tables](../fixtures/README.md). Its JSON dependency stays out of
 the published crate. Run these checks from the repository root.
 
