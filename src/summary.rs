@@ -107,15 +107,6 @@ fn reached(start: u64, limit: u64) -> bool {
     start <= limit
 }
 
-fn visit_prefix<T>(rows: &[(Closed, &T)], limit: u64, mut emit: impl FnMut(&T)) {
-    for &((start, _), row) in rows {
-        if !reached(start, limit) {
-            break;
-        }
-        emit(row);
-    }
-}
-
 fn pairs<A, B>(
     left: &[A],
     right: &[B],
@@ -126,25 +117,43 @@ fn pairs<A, B>(
     if left.is_empty() || right.is_empty() {
         return;
     }
-    let mut xs: Vec<_> = left.iter().map(|x| (a(x), x)).collect();
-    let mut ys: Vec<_> = right.iter().map(|y| (b(y), y)).collect();
+    let mut xs: Vec<_> = left.iter().enumerate().map(|(i, x)| (a(x), i)).collect();
+    let mut ys: Vec<_> = right.iter().enumerate().map(|(i, y)| (b(y), i)).collect();
     xs.sort_unstable_by_key(|((start, _), _)| *start);
     ys.sort_unstable_by_key(|((start, _), _)| *start);
-    let (mut left, mut right) = (xs.as_slice(), ys.as_slice());
-    // The earlier head can only meet the opposite prefix that starts by its end.
-    // Retiring just that head keeps equal starts and duplicate occurrences distinct.
-    while let (Some((&(a, x), tail_x)), Some((&(b, y), tail_y))) =
-        (left.split_first(), right.split_first())
-    {
-        match pivot(a, b) {
+    traverse(&xs, &ys, &mut |x, y| emit(&left[x], &right[y]));
+}
+
+fn traverse(
+    left: &[(Closed, usize)],
+    right: &[(Closed, usize)],
+    emit: &mut impl FnMut(usize, usize),
+) {
+    let (mut i, mut j) = (0, 0);
+    while i < left.len() && j < right.len() {
+        let (a, x) = left[i];
+        let (b, y) = right[j];
+        let (rows, mut k, limit, from_left) = match pivot(a, b) {
             Pivot::Left(limit) => {
-                visit_prefix(right, limit, |other| emit(x, other));
-                left = tail_x;
+                i += 1;
+                (right, j, limit, true)
             }
             Pivot::Right(limit) => {
-                visit_prefix(left, limit, |other| emit(other, y));
-                right = tail_y;
+                j += 1;
+                (left, i, limit, false)
             }
+        };
+        while k < rows.len() {
+            let ((start, _), other) = rows[k];
+            if !reached(start, limit) {
+                break;
+            }
+            if from_left {
+                emit(x, other);
+            } else {
+                emit(other, y);
+            }
+            k += 1;
         }
     }
 }
