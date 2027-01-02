@@ -157,10 +157,14 @@ impl<U> Builder<U> {
     }
 
     pub fn lengths(&self) -> Lengths {
-        self.records.last().map_or(Lengths::default(), |r| Lengths {
+        if self.records.is_empty() {
+            return Lengths::default();
+        }
+        let r = &self.records[self.records.len() - 1];
+        Lengths {
             source: r.source.end,
             target: r.target.end,
-        })
+        }
     }
 
     /// Record one primitive as its own event.

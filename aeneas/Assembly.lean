@@ -494,7 +494,55 @@ private theorem assemble (x y : Relations) (ok : Contracts A B C f g h cut join 
 private def version {U : Type} (s : Extracted.step.Space U) : Version U :=
   ⟨s.key.val, s.len.val⟩
 
+private def actualLengths {U : Type} (b : Extracted.step.Builder U) : Extracted.run.Lengths :=
+  match b.records.val.getLast? with
+  | none => ⟨0#u64, 0#u64⟩
+  | some r => ⟨r.source.end, r.target.end⟩
+
+private theorem builder_lengths {U : Type} (b : Extracted.step.Builder U) :
+    b.lengths = .ok (actualLengths b) := by
+  unfold actualLengths
+  by_cases empty : b.records.val = []
+  · simp [Extracted.step.Builder.lengths, Vec.is_empty, empty,
+      Extracted.run.Lengths.Insts.CoreDefaultDefault.default, core.default.DefaultU64.default]; rfl
+  · have room : (Vec.len b.records).val ≥ (1#usize).val := by
+      simp only [Vec.len_val]
+      have := List.length_pos_iff.mpr empty
+      scalar_tac
+    obtain ⟨i, sub, idx, _⟩ := success (UScalar.sub_spec room)
+    change i.val = (Vec.len b.records).val - 1 at idx
+    rw [Vec.len_val] at idx
+    have index : b.records.index_usize i = .ok (b.records.val.getLast empty) := by
+      rw [Vec.index_usize, Vec.getElem?_Nat_eq, idx, ← List.getLast?_eq_getElem?,
+        List.getLast?_eq_some_getLast empty]
+    simp [Extracted.step.Builder.lengths, Vec.is_empty, List.length_eq_zero_iff, empty,
+      sub, index, List.getLast?_eq_some_getLast empty]
+
+private theorem builder_finish {U : Type} (b : Extracted.step.Builder U) :
+    let expected : Extracted.run.Lengths := ⟨b.source.len, b.target.len⟩
+    let actual := actualLengths b
+    b.finish = .ok (if actual.source = expected.source ∧ actual.target = expected.target then .Ok b
+      else .Err (.LengthMismatch expected actual)) := by
+  dsimp only
+  rw [Extracted.step.Builder.finish]
+  simp only [Extracted.step.Builder.declared, builder_lengths]
+  generalize actualLengths b = actual
+  cases actual with
+  | mk s t =>
+    by_cases hs : s = b.source.len <;> by_cases ht : t = b.target.len <;>
+      simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+        Extracted.run.Lengths.Insts.CoreCmpPartialEqLengths.eq, hs, ht]
+
 theorem refines :
+    (∀ (U : Type) (b : Extracted.step.Builder U), b.lengths = .ok (actualLengths b)) ∧
+    (∀ (U : Type) (b : Extracted.step.Builder U),
+      let expected : Extracted.run.Lengths := ⟨b.source.len, b.target.len⟩
+      let actual := actualLengths b
+      b.finish = .ok (if actual.source = expected.source ∧ actual.target = expected.target then .Ok b
+        else .Err (.LengthMismatch expected actual))) ∧
+    (∀ (U : Type) (b : Extracted.step.Builder U) (out : Extracted.step.Step U),
+      b.finish = .ok (.Ok out) →
+      out.fine = .ok b.records.deref) ∧
     (∀ (U : Type) (key len : U64),
       Extracted.step.Space.new U key len = .ok { key, len, unit := () }) ∧
     (∀ (U : Type) (a b : Extracted.step.Space U),
@@ -547,9 +595,13 @@ theorem refines :
         Relations.assemble f g h xy z cut join carry = .ok l ∧
         Relations.assemble f g h x yz cut join carry = .ok r ∧
         readRelations A D l = readRelations A D r) := by
-  refine ⟨fun _ _ _ => rfl, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
+  refine ⟨fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
     fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
     push_cuts, push_edit, identity A, assemble A B C f g h cut join carry, ?_⟩
+  · intro U b out ok
+    rw [builder_finish b] at ok
+    simp only [Result.ok.injEq] at ok
+    split at ok <;> simp_all [Extracted.step.Step.fine]
   · intro U a b
     by_cases eq : a.key = b.key <;>
       simp [Extracted.step.Space.Insts.CoreCmpPartialEqSpace.eq, Extracted.step.same_space, eq]
