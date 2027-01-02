@@ -71,18 +71,30 @@ jobs:
     timeout-minutes: 5
     steps:
       - *checkout
-      - name: Check formatting, lint and test the crate
+      - name: Select Rust checks
+        id: scope
         env: *comparison
         run: |
           if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null &&
-             git diff --quiet --no-renames "$BASE" HEAD -- '*.rs' Cargo.toml Cargo.lock README.md .cargo/ 'rust-toolchain*' .github/workflows/lean.yml; then
+             git diff --quiet --no-renames "$BASE" HEAD -- '*.rs' src/ tests/ examples/ ci/ fixtures/edits.json \
+               Cargo.toml Cargo.lock README.md LICENSE .cargo/ 'rust-toolchain*' '*rustfmt.toml' '*clippy.toml' .github/workflows/lean.yml; then
             echo "Rust inputs are unchanged." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          echo "rust=true" >> "$GITHUB_OUTPUT"
+          if [[ -z "$BASE" ]] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null ||
+             ! git diff --quiet --no-renames "$BASE" HEAD -- src/ 'tests/icu.*' Cargo.toml Cargo.lock .cargo/ 'rust-toolchain*' .github/workflows/lean.yml; then
+            echo "icu=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check formatting, lint and test the crate
+        if: steps.scope.outputs.rust == 'true'
+        env: *comparison
+        run: |
           cargo fmt --all --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo test --locked --examples
+          RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
              git cat-file -e "$BASE^{commit}" 2>/dev/null &&
              ! git diff --quiet -G '^(version|publish) *=' "$BASE" HEAD -- Cargo.toml; then
@@ -90,6 +102,30 @@ jobs:
           else
             cargo package --locked --offline
           fi
+
+      - name: Compare Rust histories and summaries with Lean fixtures
+        if: steps.scope.outputs.rust == 'true'
+        working-directory: ci
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Compare single-step indices and coarse edits with ICU4C 79.1
+        if: steps.scope.outputs.icu == 'true'
+        run: |
+          icu="$RUNNER_TEMP/icu"
+          mkdir "$icu"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/unicode-org/icu/releases/download/release-79.1/icu4c-79.1-Ubuntu24.04-x64.tgz \
+            --output "$icu/icu.tgz"
+          echo "9ceb5bd2f8f876972ac2a48f6471ab10be45cf98d7d5db6d9fce055f4840e47f  $icu/icu.tgz" | sha256sum --check -
+          tar -xzf "$icu/icu.tgz" -C "$icu"
+          lib=$(find "$icu" -name libicuuc.so.79.1 -printf '%h')
+          test -f "$lib/libicuuc.so.79.1"
+          c++ -std=c++17 tests/icu.cpp -I"$lib/../include" -L"$lib" -licuuc -o "$icu/edits"
+          LD_LIBRARY_PATH="$lib" "$icu/edits" > "$icu/edits.txt"
+          ICU_EDITS="$icu/edits.txt" cargo test --locked --test icu -- --include-ignored
 
   aeneas:
     name: Aeneas
