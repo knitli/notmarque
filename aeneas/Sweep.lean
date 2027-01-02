@@ -352,27 +352,94 @@ private theorem reversed (ps acc : List Pair) :
   | cons p ps ih =>
     simpa [replay, collectPairs] using ih (p :: acc)
 
+private def collector {A B T O : Type} (J : core.ops.function.Fn O (A × B) (Option T))
+    (j : O) (a : Slice A) (b : Slice B) : Callback (alloc.vec.Vec T) :=
+  ⟨⟨fun _ _ => .ok ()⟩, fun out p => do
+    let next ← collect_pair J a b p.1 p.2 j out
+    .ok ((), next)⟩
+
+private theorem append_matches
+    {A B T O : Type} (J : core.ops.function.Fn O (A × B) (Option T))
+    (j : O) (a : Slice A) (b : Slice B) (f : Pair → Option T)
+    (ps : List Pair) (out : alloc.vec.Vec T)
+    (join : ∀ p ∈ ps, ∃ (i : p.1.val < a.val.length) (k : p.2.val < b.val.length),
+      J.call j (a.val[p.1.val]'i, b.val[p.2.val]'k) = .ok (f p))
+    (room : out.val.length + (ps.filterMap f).length ≤ Usize.max) :
+    ∃ final, replay (collector J j a b) out ps = .ok final ∧
+      final.val = out.val ++ ps.filterMap f := by
+  induction ps generalizing out with
+  | nil => exact ⟨out, rfl, by simp⟩
+  | cons p ps ih =>
+    obtain ⟨i, k, call⟩ := join p (by simp)
+    have step : collect_pair J a b p.1 p.2 j out =
+        match f p with
+        | none => .ok out
+        | some x => alloc.vec.Vec.push out x := by
+      simp [collect_pair, Slice.index_usize, List.getElem?_eq_getElem i,
+        List.getElem?_eq_getElem k, call]
+      cases f p <;> rfl
+    have tail := fun q (hq : q ∈ ps) => join q (List.mem_cons_of_mem _ hq)
+    cases h : f p with
+    | none =>
+      simp [h] at step room
+      obtain ⟨v, run, val⟩ := ih out tail room
+      exact ⟨v, by simpa [replay, collector, step] using run, by simpa [h] using val⟩
+    | some x =>
+      simp [h] at step room
+      have fits : out.val.length + 1 ≤ Usize.max := by omega
+      have push : ∃ next, alloc.vec.Vec.push out x = .ok next ∧
+          next.val = out.val ++ [x] := by simp [alloc.vec.Vec.push, fits]
+      obtain ⟨next, ok, eq⟩ := push
+      obtain ⟨v, run, val⟩ := ih next tail (by simp [eq]; omega)
+      exact ⟨v, by simpa [replay, collector, step, ok] using run, by simpa [eq, h] using val⟩
+
 theorem refines :
     (∀ a b : Closed, pivot a b = .ok (choose a b)) ∧
     (∀ start limit : U64, reached start limit = .ok (inside start limit)) ∧
     Weighted ∧
+    (∀ {A B T O : Type} (J : core.ops.function.Fn O (A × B) (Option T)) (j : O)
+        (a : Slice A) (b : Slice B) (i k : Usize) (out : alloc.vec.Vec T)
+        (x : i.val < a.val.length) (y : k.val < b.val.length),
+      collect_pair J a b i k j out = do
+        let r ← J.call j (a.val[i.val], b.val[k.val])
+        match r with
+        | none => .ok out
+        | some v => alloc.vec.Vec.push out v) ∧
     (∀ (left right : Rows) (xs ys us vs : List Row),
       left.val = xs.map encode → right.val = ys.map encode →
       ordered 0 xs → ordered 0 ys → xs.Perm us → ys.Perm vs →
       ∃ ps, ps.Perm (us.flatMap fun x => matchesFor x vs) ∧
         (∀ {S : Type} (cb : Callback S) (s : S), traverse cb left right s = replay cb s ps) ∧
-        (∀ acc, traverse collectPairs left right acc = .ok (ps.reverse ++ acc))) := by
-  refine ⟨choose_ok, reached_ok, weighted, ?_⟩
+        (∀ acc, traverse collectPairs left right acc = .ok (ps.reverse ++ acc)) ∧
+        (∀ {A B T O : Type} (J : core.ops.function.Fn O (A × B) (Option T))
+          (j : O) (a : Slice A) (b : Slice B) (f : Pair → Option T) (out : alloc.vec.Vec T),
+          (∀ p ∈ us.flatMap (fun x => matchesFor x vs),
+            ∃ (i : p.1.val < a.val.length) (k : p.2.val < b.val.length),
+              J.call j (a.val[p.1.val]'i, b.val[p.2.val]'k) = .ok (f p)) →
+          out.val.length + ((us.flatMap fun x => matchesFor x vs).filterMap f).length ≤ Usize.max →
+          ∃ final, traverse (collector J j a b) left right out = .ok final ∧
+            final.val = out.val ++ ps.filterMap f)) := by
+  refine ⟨choose_ok, reached_ok, weighted, ?_, ?_⟩
+  · intro A B T O J j a b i k out x y
+    simp [collect_pair, Slice.index_usize, List.getElem?_eq_getElem x, List.getElem?_eq_getElem y]
+    congr 1
   intro left right xs ys us vs hl hr hx hy px py
   obtain ⟨ps, val, run⟩ := run_sweep left right 0#usize 0#usize xs ys
     (by simpa [suffix] using hl) (by simpa [suffix] using hr)
-  refine ⟨ps, List.perm_iff_count.mpr ?_, fun cb s => run cb s,
-    fun acc => (run collectPairs acc).trans (reversed ps acc)⟩
-  intro p
-  rw [count_pairs, ← cartesian_perm _ px py, ← exact_pairs _ xs ys hx hy, ← val]
-  clear val run
-  induction ps with
-  | nil => rfl
-  | cons q qs ih =>
-    simp [List.count_cons, tally, indicator, Nat.add_comm] at ih ⊢
-    exact ih
+  have perm : ps.Perm (us.flatMap fun x => matchesFor x vs) := by
+    apply List.perm_iff_count.mpr
+    intro p
+    rw [count_pairs, ← cartesian_perm _ px py, ← exact_pairs _ xs ys hx hy, ← val]
+    clear val run
+    induction ps with
+    | nil => rfl
+    | cons q qs ih =>
+      simp [List.count_cons, tally, indicator, Nat.add_comm] at ih ⊢
+      exact ih
+  refine ⟨ps, perm, fun cb s => run cb s,
+    fun acc => (run collectPairs acc).trans (reversed ps acc), ?_⟩
+  intro A B T O J j a b f out join room
+  rw [Extracted.summary.traverse, run]
+  exact append_matches J j a b f ps out
+    (fun p hp => join p (perm.mem_iff.mp hp))
+    (by rw [(perm.filterMap f).length_eq]; exact room)

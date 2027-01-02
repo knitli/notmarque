@@ -55,18 +55,10 @@ private theorem build (rows : Rows) (i : Usize) (xs : List A)
       simp [readRows, appended, inc]
 
 theorem refines :
-    (∀ {B S : Type} (emit : FnMut S (A × B) Unit) (right : Slice B) (x y : Usize) (s : S)
-      (hx : x.val < items.val.length) (hy : y.val < right.val.length),
-      emit_at emit items right x y s = do
-        let (_, t) ← emit.call_mut s (items.val[x.val], right.val[y.val])
-        .ok t) ∧
-    (∃ out, indexed cb items project = .ok out ∧
+    ∃ out, indexed cb items project = .ok out ∧
       readRows out = (items.val.map f).zipIdx ∧
       ∀ sorted, out.val.Perm sorted → ∀ r ∈ sorted,
-        ∃ h : r.2.val < items.val.length, r.1 = f (items.val[r.2.val]'h)) := by
-  constructor
-  · intro B S emit right x y s hx hy
-    simp [emit_at, Slice.index_usize, List.getElem?_eq_getElem hx, List.getElem?_eq_getElem hy]
+        ∃ h : r.2.val < items.val.length, r.1 = f (items.val[r.2.val]'h) := by
   obtain ⟨out, run, result⟩ := build cb items project f total
     (Vec.with_capacity _ items.len) 0#usize items.val rfl rfl
   have exactRows : readRows out = (items.val.map f).zipIdx := result
