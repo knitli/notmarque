@@ -46,7 +46,7 @@ The same proof file checks `Summary::assemble`, including reverse operand order 
 
 The assembly proof takes those contracts as hypotheses. The individual proofs above do not yet establish them for the complete Rust calls. Remaining work includes connecting the sorted inputs and payload callbacks to each join, checking that each caller supplies its existing terminals to the collector, and verifying the wrappers that supply spaces and operations.
 
-[History.lean](History.lean) checks equality of key and length pairs, the shared compatibility guard and overflow of the occurrence count. Rust tests cover passing the right endpoints, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
+[Assembly.lean](Assembly.lean) checks the shared compatibility guard on two typed spaces. A key or length mismatch returns `IncompatibleSpace` even if the stage sum would overflow. For matching spaces the history guard reports `StageOverflow` exactly when the sum exceeds `usize::MAX`. Rust tests cover passing the right endpoints, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 
 [Assembly.lean](Assembly.lean) checks that the public constructor preserves key and length and that Rust equality compares both fields for any unit type. Charon keeps the private zero-sized marker opaque. The [external type model](Assembly.TypesExternal.lean) gives it the single value of `Unit`. The proof also checks the public summary endpoint accessors and that `Summary::identity` sets both endpoints to the supplied space and denotes the model identity on that version.
 

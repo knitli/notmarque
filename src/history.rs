@@ -26,16 +26,21 @@ impl fmt::Display for HistoryError {
 }
 impl core::error::Error for HistoryError {}
 
-pub(crate) fn check_space(compatible: bool) -> Result<(), HistoryError> {
-    if compatible {
+pub(crate) fn check_space<U>(target: Space<U>, source: Space<U>) -> Result<(), HistoryError> {
+    if target == source {
         Ok(())
     } else {
         Err(HistoryError::IncompatibleSpace)
     }
 }
 
-fn check_join(compatible: bool, left: usize, right: usize) -> Result<(), HistoryError> {
-    check_space(compatible)?;
+fn check_join<U>(
+    target: Space<U>,
+    source: Space<U>,
+    left: usize,
+    right: usize,
+) -> Result<(), HistoryError> {
+    check_space(target, source)?;
     match left.checked_add(right) {
         Some(_) => Ok(()),
         None => Err(HistoryError::StageOverflow),
@@ -191,7 +196,7 @@ impl<U> History<U> {
 
     /// Check both intermediate endpoints before eliminating identities.
     pub fn then(&self, next: &Self) -> Result<Self, HistoryError> {
-        check_join(self.target() == next.source(), self.len(), next.len())?;
+        check_join(self.target(), next.source(), self.len(), next.len())?;
         if self.is_empty() {
             return Ok(next.clone());
         }

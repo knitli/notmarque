@@ -3,7 +3,7 @@ import Marque.Blocks
 import Marque.Runs
 import Marque.Summary
 
-open Aeneas.Std Extracted.trace
+open Aeneas.Std Extracted.trace Extracted.history
 open Extracted.summary hiding Summary
 open Marque hiding cuts links
 open Aeneas.Std.alloc.vec Aeneas.Std.core.ops.function
@@ -535,6 +535,17 @@ private theorem builder_finish {U : Type} (b : Extracted.step.Builder U) :
       simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
         Extracted.run.Lengths.Insts.CoreCmpPartialEqLengths.eq, hs, ht]
 
+private theorem space_eq {U : Type} (a b : Extracted.step.Space U) :
+    Extracted.step.Space.Insts.CoreCmpPartialEqSpace.eq a b =
+      .ok (decide (a.key = b.key ∧ a.len = b.len)) := by
+  by_cases eq : a.key = b.key <;>
+    simp [Extracted.step.Space.Insts.CoreCmpPartialEqSpace.eq, eq]
+
+private theorem compatible {U : Type} (a b : Extracted.step.Space U) :
+    check_space a b = .ok (if a.key = b.key ∧ a.len = b.len then .Ok ()
+      else .Err .IncompatibleSpace) := by
+  simp [check_space, space_eq, apply_ite Result.ok]
+
 theorem refines :
     (∀ (U : Type) (b : Extracted.step.Builder U), b.lengths = .ok (actualLengths b)) ∧
     (∀ (U : Type) (b : Extracted.step.Builder U),
@@ -550,6 +561,13 @@ theorem refines :
     (∀ (U : Type) (a b : Extracted.step.Space U),
       Extracted.step.Space.Insts.CoreCmpPartialEqSpace.eq a b =
         .ok (decide (a.key = b.key ∧ a.len = b.len))) ∧
+    (∀ (U : Type) (a b : Extracted.step.Space U),
+      check_space a b = .ok (if a.key = b.key ∧ a.len = b.len then .Ok ()
+        else .Err .IncompatibleSpace)) ∧
+    (∀ (U : Type) (a b : Extracted.step.Space U) (l r : Usize),
+      check_join a b l r = .ok (if a.key = b.key ∧ a.len = b.len then
+        if l.val + r.val ≤ Usize.max then .Ok () else .Err .StageOverflow
+        else .Err .IncompatibleSpace)) ∧
     (∀ (U : Type) (s : Extracted.summary.Summary U),
       Extracted.summary.Summary.impl.source s = .ok s.source ∧
       Extracted.summary.Summary.impl.target s = .ok s.target) ∧
@@ -602,16 +620,23 @@ theorem refines :
         Extracted.summary.Summary.assemble f g h x yz cut join carry = .ok r ∧
         l.source = x.source ∧ l.target = z.target ∧ r.source = x.source ∧ r.target = z.target ∧
         readRelations A D l.relations = readRelations A D r.relations) := by
-  refine ⟨fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
+  refine ⟨fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl,
+    fun _ => space_eq, fun _ => compatible, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
     fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
     push_cuts, push_edit, identity A, fun _ => assemble A B C f g h cut join carry, ?_⟩
   · intro U b out ok
     rw [builder_finish b] at ok
     simp only [Result.ok.injEq] at ok
     split at ok <;> simp_all [Extracted.step.Step.fine]
-  · intro U a b
-    by_cases eq : a.key = b.key <;>
-      simp [Extracted.step.Space.Insts.CoreCmpPartialEqSpace.eq, Extracted.step.same_space, eq]
+  · intro U a b l r
+    by_cases same : a.key = b.key ∧ a.len = b.len
+    · have h := Usize.checked_add_bv_spec l r
+      cases e : Usize.checked_add l r <;> simp only [e] at h <;>
+        simp [check_join, compatible, same, core.result.Result.Insts.CoreOpsTry.branch,
+          Aeneas.Std.lift, e] <;> grind
+    · simp [check_join, compatible, same, core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
+        core.convert.FromSame.from]
   · intro U space
     obtain ⟨relations, result, value⟩ := identity (version space) space.len rfl
     exact ⟨⟨space, space, relations⟩, by simp [Extracted.summary.Summary.identity, result], rfl, rfl, value⟩

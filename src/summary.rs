@@ -478,7 +478,7 @@ impl<U> Summary<U> {
 
     /// Compose through one shared version, preserving all five relations.
     pub fn then(&self, next: &Self) -> Result<Self, HistoryError> {
-        crate::history::check_space(self.target == next.source)?;
+        crate::history::check_space(self.target, next.source)?;
         Ok(self.compose(next))
     }
 
