@@ -292,15 +292,39 @@ impl AnonymousTerminal {
 
     fn normalize(out: &mut Vec<Self>) {
         out.sort_unstable_by_key(|t| (t.label.bit(), t.query.start));
-        out.dedup_by(Self::merge);
+        let len = Self::compact(out);
+        out.truncate(len);
     }
 
-    fn merge(next: &mut Self, prev: &mut Self) -> bool {
-        if next.label != prev.label || next.query.start > prev.query.end {
+    fn compact(out: &mut [Self]) -> usize {
+        if out.is_empty() {
+            return 0;
+        }
+        let mut write = 0;
+        let mut read = 1;
+        while read < out.len() {
+            let candidate = &out[read];
+            let next = Self {
+                query: candidate.query.start..candidate.query.end,
+                label: candidate.label,
+            };
+            if !out[write].merge(&next) {
+                write += 1;
+                if write != read {
+                    out[write] = next;
+                }
+            }
+            read += 1;
+        }
+        write + 1
+    }
+
+    fn merge(&mut self, next: &Self) -> bool {
+        if next.label != self.label || next.query.start > self.query.end {
             return false;
         }
-        if next.query.end > prev.query.end {
-            prev.query.end = next.query.end;
+        if next.query.end > self.query.end {
+            self.query.end = next.query.end;
         }
         true
     }
