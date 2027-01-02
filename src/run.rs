@@ -21,13 +21,13 @@ impl Lengths {
     }
 }
 
-/// At least one local coordinate lies outside the run.
+/// At least one local coordinate lies outside the declared space.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct OutOfBounds;
 
 impl core::fmt::Display for OutOfBounds {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("coordinate outside the run")
+        f.write_str("coordinate outside the declared space")
     }
 }
 
