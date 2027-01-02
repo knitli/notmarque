@@ -2,7 +2,7 @@
 
 Where does a span end up after several edits? Which source units could have produced it? This project specifies a Rust library for tracking those answers across text transformations. It takes inspiration from ICU Edits.
 
-**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements path evidence, primitive edits and checked length arithmetic. Step construction, span queries and history composition remain in the Lean model.
+**Status** · The executable Lean specification, proofs and conformance cases are here. Rust implements primitive edits, checked step construction, fine iteration and path evidence. Span queries and history composition remain in the Lean model.
 
 Consider `ab → aXY → ZY`. The first edit replaces `b` with `XY`. The second replaces `aX` with `Z`. The final `Z` could trace to either original letter. The final `Y` can only trace to `b`. A single flat replacement loses that distinction.
 
@@ -16,6 +16,21 @@ The model keeps the ordered edits by default. A caller can explicitly discard th
 
 ## Try the Rust crate
 
+Build one step from complete logical events. This example keeps a byte and inserts two more. The two nonempty storage chunks produce a single insertion.
+
+```rust
+use marque::{Builder, Run, Space};
+
+let mut builder: Builder = Builder::new(7, Space::new(1, 1), Space::new(2, 3));
+builder.push(10, Run::keep(1).unwrap()).unwrap();
+builder.insert_chunks(11, [1, 0, 1]).unwrap();
+let step = builder.finish().unwrap();
+assert_eq!(step.fine()[1].target, 1..3);
+assert_eq!(step.events()[1].records, 1..2);
+```
+
+Use `Builder::group` for a structured edit. Its optional claim stays on the event. Failed appends leave prior records intact and `finish` requires exact coverage of both versions. The default unit is bytes. Use a common marker type on both spaces for other units.
+
 [Run](src/run.rs) represents one keep, aligned change, replacement, insertion or deletion. Widths and offsets use `u64`. `Run::replace(0, 2)` creates an insertion, `Run::replace(2, 2)` creates an opaque change and `Run::replace(0, 0)` emits nothing. `Lengths::checked_add` advances both totals together or returns `None` on overflow.
 
 Ask `run.permits_cut(i, j)` about a cursor and `run.link(i, j)` about a pair of units. A final cut is valid even at `u64::MAX`. A unit at that same offset is out of bounds. Use `run.flip()` for reverse placement.
@@ -24,7 +39,7 @@ For a single source and destination unit, `Evidence` keeps every distinct pair o
 
 `report()` returns `None` when there is no path. Otherwise, one certified path gives `Some(Known)`. If none certifies the pair, any uncertainty gives `Some(Unknown)`. Only unanimous exclusion gives `Some(Absent)`. A known derivation of an opaque block leaves the individual units uncertain.
 
-Run `cargo test --locked` for the [example](src/lib.rs) and [exhaustive tests](tests/evidence.rs). The crate uses only `core`.
+Run `cargo test --locked` for the [example](src/lib.rs) and [exhaustive tests](tests/evidence.rs). The crate uses only `core` and `alloc`.
 
 ## Verify the specification
 
@@ -36,7 +51,7 @@ bash lean/check.sh
 
 The [Lean checks workflow](.github/workflows/lean.yml) runs the same command when the specification, reference fixtures or workflow changes. You can also start a full check manually.
 
-The separate [Aeneas job](aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. It also checks both length sums and the primitive cut predicate. Rust tests cover the set representation, joins, unions and reporting.
+The separate [Aeneas job](aeneas/README.md) proves that the Rust methods `Label::follow` and `Label::unit_claim` agree with the Lean model. It also checks both length sums, event endpoint validation and the primitive cut predicate. Rust tests cover the set representation, joins, unions and reporting.
 
 ## License
 
