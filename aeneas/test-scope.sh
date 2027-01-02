@@ -27,6 +27,8 @@ expect() {
 snapshot
 expect smoke ''
 expect smoke 0000000000000000000000000000000000000000
+mkdir ci
+touch ci/lean.rs ci/Cargo.toml ci/Cargo.lock
 touch README.md tests/test.rs lean/Marque/Example.lean
 snapshot
 expect skip HEAD^
@@ -50,6 +52,11 @@ for path in src/lib.rs Cargo.toml Cargo.lock rust-toolchain.toml lean/Marque/Exa
   snapshot
   expect proof HEAD^
 done
+echo test >> ci/lean.rs
+echo test >> ci/Cargo.toml
+echo test >> ci/Cargo.lock
+snapshot
+expect skip HEAD^
 echo docs > aeneas/README.md
 snapshot
 expect skip HEAD^

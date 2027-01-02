@@ -2,7 +2,7 @@
 # Run at the repository root. An empty or unavailable base forces verification.
 set -euo pipefail
 base=${1:-}
-rust=('*.rs' ':(exclude)tests/**' ':(exclude)benches/**' ':(exclude)examples/**')
+rust=('*.rs' ':(exclude)tests/**' ':(exclude)benches/**' ':(exclude)examples/**' ':(exclude)ci/**')
 inputs=("${rust[@]}" ':(glob)**/Cargo.toml' ':(glob)**/Cargo.lock'
         ':(glob)**/.cargo/**' ':(glob)**/rust-toolchain*' ':(glob)**/charon.toml'
         .github/workflows/lean.yml aeneas/ ':(exclude)aeneas/*.md'
