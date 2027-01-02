@@ -177,82 +177,124 @@ private abbrev Callback (S : Type) := core.ops.function.FnMut S (Usize × Usize)
 private def counts {S : Type} (cb : Callback S) (value : S → Nat) (w : Usize → Usize → Nat) :=
   ∀ s x y, ∃ t, cb.call_mut s (x, y) = .ok ((), t) ∧ value t = value s + w x y
 
-private theorem scan {S : Type} {cb : Callback S} {value : S → Nat} {w : Usize → Usize → Nat}
-    (hc : counts cb value w) (x y : Usize) (limit : U64) (side : Bool)
-    (s : S) (rows : Rows) (k : Usize) (xs : List Row) (h : suffix rows k xs) :
-    ∃ t, traverse_loop0_loop0 cb s x y rows k limit side = .ok t ∧
-      value t = value s + visit limit
-        (fun a => if side then w x a.occurrence else w a.occurrence y) xs := by
-  induction xs generalizing s k with
+private abbrev Pair := Usize × Usize
+
+private def replay {S : Type} (cb : Callback S) (s : S) : List Pair → Result S
+  | [] => .ok s
+  | p :: ps => do
+    let (_, t) ← cb.call_mut s p
+    replay cb t ps
+
+private theorem replay_append {S : Type} (cb : Callback S) (s : S) (ps qs : List Pair) :
+    replay cb s (ps ++ qs) = (do let t ← replay cb s ps; replay cb t qs) := by
+  induction ps generalizing s with
+  | nil => simp [replay]
+  | cons p ps ih =>
+    simp [replay]
+    congr 1
+    funext ⟨_, t⟩
+    exact ih t
+
+private def tally (w : Usize → Usize → Nat) (ps : List Pair) :=
+  (ps.map fun p => w p.1 p.2).sum
+
+private theorem scan (x y : Usize) (limit : U64) (side : Bool)
+    (rows : Rows) (k : Usize) (xs : List Row) (h : suffix rows k xs) :
+    ∃ ps, (∀ w, tally w ps = visit limit
+        (fun a => if side then w x a.occurrence else w a.occurrence y) xs) ∧
+      ∀ {S : Type} (cb : Callback S) (s : S),
+        traverse_loop0_loop0 cb s x y rows k limit side = replay cb s ps := by
+  induction xs generalizing k with
   | nil =>
-    refine ⟨s, ?_, rfl⟩
+    refine ⟨[], fun _ => rfl, ?_⟩
+    intro S cb s
     unfold traverse_loop0_loop0
     rw [loop.eq_1]
-    simp [traverse_loop0_loop0.body, exhausted h]
+    simp [traverse_loop0_loop0.body, exhausted h, replay]
   | cons a rest ih =>
     obtain ⟨id, ⟨lo, hi⟩, valid⟩ := a
     obtain ⟨lt, idx, j, add, tail⟩ := advance h
     by_cases hit : inside lo limit = true
-    · cases side
-      · obtain ⟨t, call, val⟩ := hc s id y
-        obtain ⟨u, recu, vu⟩ := ih t j tail
-        refine ⟨u, ?_, by simp [vu, val, visit, hit, Nat.add_assoc]⟩
-        unfold traverse_loop0_loop0 at recu ⊢
+    · obtain ⟨ps, count, run⟩ := ih j tail
+      refine ⟨(if side then (x, id) else (id, y)) :: ps, ?_, ?_⟩
+      · intro w
+        have eq := count w
+        unfold tally at eq
+        cases side <;> simp [visit, hit, tally, eq]
+      · intro S cb s
+        unfold traverse_loop0_loop0 at run ⊢
         rw [loop.eq_1]
-        simpa [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit, call, add] using recu
-      · obtain ⟨t, call, val⟩ := hc s x id
-        obtain ⟨u, recu, vu⟩ := ih t j tail
-        refine ⟨u, ?_, by simp [vu, val, visit, hit, Nat.add_assoc]⟩
-        unfold traverse_loop0_loop0 at recu ⊢
-        rw [loop.eq_1]
-        simpa [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit, call, add] using recu
-    · refine ⟨s, ?_, by simp [visit, hit]⟩
+        simp only [traverse_loop0_loop0.body] at run ⊢
+        cases side <;> simp [lt, idx, encode, reached_ok, hit, add, replay] <;>
+          congr 1 <;> funext ⟨_, t⟩ <;> simpa [reached_ok] using run cb t
+    · refine ⟨[], by simp [visit, hit, tally], ?_⟩
+      intro S cb s
       unfold traverse_loop0_loop0
       rw [loop.eq_1]
-      simp [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit]
+      simp [traverse_loop0_loop0.body, lt, idx, encode, reached_ok, hit, replay]
 
 private def weight (w : Usize → Usize → Nat) (x y : Row) := w x.occurrence y.occurrence
 
-private theorem run_sweep {S : Type} {cb : Callback S} {value : S → Nat} {w : Usize → Usize → Nat}
-    (hc : counts cb value w) (left right : Rows) (s : S) (i j : Usize)
+private theorem run_sweep (left right : Rows) (i j : Usize)
     (xs ys : List Row) (hx : suffix left i xs) (hy : suffix right j ys) :
-    ∃ t, traverse_loop0 cb left right s i j = .ok t ∧
-      value t = value s + sweep (weight w) xs ys := by
+    ∃ ps, (∀ w, tally w ps = sweep (weight w) xs ys) ∧
+      ∀ {S : Type} (cb : Callback S) (s : S),
+        traverse_loop0 cb left right s i j = replay cb s ps := by
   cases xs with
   | nil =>
-    refine ⟨s, ?_, by rw [sweep, Nat.add_zero]⟩
+    refine ⟨[], fun _ => by rw [sweep]; rfl, ?_⟩
+    intro S cb s
     unfold traverse_loop0
     rw [loop.eq_1]
-    simp [traverse_loop0.body, exhausted hx]
+    simp [traverse_loop0.body, exhausted hx, replay]
   | cons x xs =>
     obtain ⟨li, xi, i', ai, tx⟩ := advance hx
     cases ys with
     | nil =>
-      refine ⟨s, ?_, by rw [sweep, Nat.add_zero]⟩
+      refine ⟨[], fun _ => by rw [sweep]; rfl, ?_⟩
+      intro S cb s
       unfold traverse_loop0
       rw [loop.eq_1]
-      simp [traverse_loop0.body, li, exhausted hy]
+      simp [traverse_loop0.body, li, exhausted hy, replay]
     | cons y ys =>
       obtain ⟨lj, yj, j', aj, ty⟩ := advance hy
       cases e : choose x.span y.span with
       | Left limit =>
-        obtain ⟨t, prefixEq, vt⟩ := scan hc x.occurrence y.occurrence limit true s right j _ hy
-        obtain ⟨u, recu, vu⟩ := run_sweep hc left right t i' j xs (y :: ys) tx hy
-        refine ⟨u, ?_, ?_⟩
-        · unfold traverse_loop0 at recu ⊢
-          rw [loop.eq_1]
-          simpa [traverse_loop0.body, li, lj, xi, yj, encode, choose_ok, e, ai, prefixEq] using recu
-        · rw [sweep, e, vu, vt, Nat.add_assoc]
+        obtain ⟨ps, vp, first⟩ := scan x.occurrence y.occurrence limit true right j _ hy
+        obtain ⟨qs, vq, rest⟩ := run_sweep left right i' j xs (y :: ys) tx hy
+        refine ⟨ps ++ qs, ?_, ?_⟩
+        · intro w
+          rw [sweep, e, ← vq]
+          have eq := vp w
+          unfold tally at eq
+          simp only [tally, List.map_append, List.sum_append, eq]
           rfl
+        · intro S cb s
+          unfold traverse_loop0 at rest ⊢
+          rw [loop.eq_1, replay_append]
+          simp only [traverse_loop0.body] at rest ⊢
+          simp [li, lj, xi, yj, encode, choose_ok, e, ai, first]
+          congr 1
+          funext t
+          simpa [choose_ok] using rest cb t
       | Right limit =>
-        obtain ⟨t, prefixEq, vt⟩ := scan hc x.occurrence y.occurrence limit false s left i _ hx
-        obtain ⟨u, recu, vu⟩ := run_sweep hc left right t i j' (x :: xs) ys hx ty
-        refine ⟨u, ?_, ?_⟩
-        · unfold traverse_loop0 at recu ⊢
-          rw [loop.eq_1]
-          simpa [traverse_loop0.body, li, lj, xi, yj, encode, choose_ok, e, aj, prefixEq] using recu
-        · rw [sweep, e, vu, vt, Nat.add_assoc]
+        obtain ⟨ps, vp, first⟩ := scan x.occurrence y.occurrence limit false left i _ hx
+        obtain ⟨qs, vq, rest⟩ := run_sweep left right i j' (x :: xs) ys hx ty
+        refine ⟨ps ++ qs, ?_, ?_⟩
+        · intro w
+          rw [sweep, e, ← vq]
+          have eq := vp w
+          unfold tally at eq
+          simp only [tally, List.map_append, List.sum_append, eq]
           rfl
+        · intro S cb s
+          unfold traverse_loop0 at rest ⊢
+          rw [loop.eq_1, replay_append]
+          simp only [traverse_loop0.body] at rest ⊢
+          simp [li, lj, xi, yj, encode, choose_ok, e, aj, first]
+          congr 1
+          funext t
+          simpa [choose_ok] using rest cb t
 termination_by xs.length + ys.length
 
 private def Weighted : Prop :=
@@ -265,12 +307,16 @@ private def Weighted : Prop :=
 
 private theorem weighted : Weighted := by
   intro S cb value w hc left right s xs ys us vs hl hr hx hy px py
-  obtain ⟨t, run, vt⟩ := run_sweep hc left right s 0#usize 0#usize xs ys
+  obtain ⟨ps, val, run⟩ := run_sweep left right 0#usize 0#usize xs ys
     (by simpa [suffix] using hl) (by simpa [suffix] using hr)
-  rw [exact_pairs _ xs ys hx hy, cartesian_perm _ px py] at vt
-  exact ⟨t, run, vt⟩
-
-private abbrev Pair := Usize × Usize
+  rw [← cartesian_perm _ px py, ← exact_pairs _ xs ys hx hy, ← val, Extracted.summary.traverse, run]
+  clear val run
+  induction ps generalizing s with
+  | nil => exact ⟨s, rfl, (Nat.add_zero _).symm⟩
+  | cons p ps ih =>
+    obtain ⟨t, call, vt⟩ := hc s p.1 p.2
+    obtain ⟨u, recu, vu⟩ := ih t
+    exact ⟨u, by simpa [replay, call] using recu, by simp [vu, vt, tally, Nat.add_assoc]⟩
 
 private def collectPairs : Callback (List Pair) :=
   ⟨⟨fun _ _ => .ok ()⟩, fun acc pair => .ok ((), pair :: acc)⟩
@@ -299,6 +345,13 @@ private theorem count_pairs (p : Pair) (xs ys : List Row) :
     rw [List.flatMap_cons, List.count_append, ih, count_matches]
     rfl
 
+private theorem reversed (ps acc : List Pair) :
+    replay collectPairs acc ps = .ok (ps.reverse ++ acc) := by
+  induction ps generalizing acc with
+  | nil => simp [replay]
+  | cons p ps ih =>
+    simpa [replay, collectPairs] using ih (p :: acc)
+
 theorem refines :
     (∀ a b : Closed, pivot a b = .ok (choose a b)) ∧
     (∀ start limit : U64, reached start limit = .ok (inside start limit)) ∧
@@ -306,17 +359,20 @@ theorem refines :
     (∀ (left right : Rows) (xs ys us vs : List Row),
       left.val = xs.map encode → right.val = ys.map encode →
       ordered 0 xs → ordered 0 ys → xs.Perm us → ys.Perm vs →
-      ∃ out, traverse collectPairs left right [] = .ok out ∧
-        out.Perm (us.flatMap fun x => matchesFor x vs)) := by
+      ∃ ps, ps.Perm (us.flatMap fun x => matchesFor x vs) ∧
+        (∀ {S : Type} (cb : Callback S) (s : S), traverse cb left right s = replay cb s ps) ∧
+        (∀ acc, traverse collectPairs left right acc = .ok (ps.reverse ++ acc))) := by
   refine ⟨choose_ok, reached_ok, weighted, ?_⟩
   intro left right xs ys us vs hl hr hx hy px py
-  have applyWeight (p : Pair) := weighted collectPairs (List.count p) (indicator p)
-    (by intro s x y; exact ⟨_, rfl, List.count_cons⟩) left right [] xs ys us vs hl hr hx hy px py
-  obtain ⟨out, run, _⟩ := applyWeight (0#usize, 0#usize)
-  refine ⟨out, run, List.perm_iff_count.mpr ?_⟩
+  obtain ⟨ps, val, run⟩ := run_sweep left right 0#usize 0#usize xs ys
+    (by simpa [suffix] using hl) (by simpa [suffix] using hr)
+  refine ⟨ps, List.perm_iff_count.mpr ?_, fun cb s => run cb s,
+    fun acc => (run collectPairs acc).trans (reversed ps acc)⟩
   intro p
-  obtain ⟨other, eq, val⟩ := applyWeight p
-  rw [run] at eq
-  have same : out = other := by simpa using eq
-  rw [same]
-  simpa only [List.count_nil, Nat.zero_add, count_pairs] using val
+  rw [count_pairs, ← cartesian_perm _ px py, ← exact_pairs _ xs ys hx hy, ← val]
+  clear val run
+  induction ps with
+  | nil => rfl
+  | cons q qs ih =>
+    simp [List.count_cons, tally, indicator, Nat.add_comm] at ih ⊢
+    exact ih
