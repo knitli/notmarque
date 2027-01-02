@@ -369,9 +369,6 @@ fn join_links(left: &[Link], right: &[Link]) -> Vec<Link> {
 
 impl Relations {
     fn from_records(records: &[Record]) -> Self {
-        if records.is_empty() {
-            return Self::diagonal(0);
-        }
         let mut out = Self::decode_records(records);
         out.forward.dedup();
         out.reverse.dedup();
@@ -381,6 +378,9 @@ impl Relations {
     }
 
     fn decode_records(records: &[Record]) -> Self {
+        if records.is_empty() {
+            return Self::diagonal(0);
+        }
         let mut out = Self {
             forward: Vec::new(),
             reverse: Vec::new(),

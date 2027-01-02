@@ -211,6 +211,114 @@ private def recordsModel (rs : List Extracted.step.Record) : Summary A B :=
   rs.foldr (fun r acc => union A B (singleRecord A B r) acc)
     ⟨fun _ _ => False, fun _ _ => False, Paths.empty, Paths.empty, Paths.empty⟩
 
+private def recordsPacked (sourceEnd targetEnd : Nat) : Nat → Nat → List Extracted.step.Record → Prop
+  | s, t, [] => s = sourceEnd ∧ t = targetEnd
+  | s, t, r :: rs => r.source.start.val = s ∧ r.target.start.val = t ∧ recordFits r ∧
+      recordsPacked sourceEnd targetEnd (s + (decodeRun r.run).old) (t + (decodeRun r.run).new) rs
+
+private theorem recordsPacked_fits {sourceEnd targetEnd s t : Nat}
+    {rs : List Extracted.step.Record} (packed : recordsPacked sourceEnd targetEnd s t rs) :
+    ∀ r ∈ rs, recordFits r := by
+  induction rs generalizing s t with
+  | nil => simp
+  | cons r rs ih =>
+    obtain ⟨_, _, fit, tail⟩ := packed
+    simpa only [List.forall_mem_cons] using And.intro fit (ih tail)
+
+private def runsAt (s t : Nat) (rs : List Run) : Summary A B :=
+  ⟨fun i j => s ≤ i.val ∧ t ≤ j.val ∧ Marque.cuts rs (i.val - s) (j.val - t),
+   fun j i => t ≤ j.val ∧ s ≤ i.val ∧ Marque.cuts (rs.map Run.flip) (j.val - t) (i.val - s),
+   fun i j e => s ≤ i.val ∧ t ≤ j.val ∧ Marque.links rs (i.val - s) (j.val - t) e,
+   fun _ j e => t ≤ j.val ∧ fresh rs (j.val - t) ∧ e = .one,
+   fun i _ e => s ≤ i.val ∧ fresh (rs.map Run.flip) (i.val - s) ∧ e = .one⟩
+
+private theorem singletonCuts (r : Run) (i j : Nat) :
+    Marque.cuts [r] i j ↔ r.cuts i j := by
+  simp only [Marque.cuts]
+  refine ⟨?_, Or.inl⟩
+  rintro (cut | ⟨hi, hj, ei, ej⟩)
+  · exact cut
+  have source : i = r.old := by omega
+  have target : j = r.new := by omega
+  subst i
+  subst j
+  exact ⟨Nat.le_refl _, Nat.le_refl _, Or.inr (Or.inl ⟨rfl, rfl⟩)⟩
+
+private theorem shifted_cons₂ (s t i j m n : Nat) (p : Prop) (q : Nat → Nat → Prop) :
+    (s ≤ i ∧ t ≤ j ∧ (p ∨ (m ≤ i - s ∧ n ≤ j - t ∧ q (i - s - m) (j - t - n)))) ↔
+      (s ≤ i ∧ t ≤ j ∧ p) ∨ (s + m ≤ i ∧ t + n ≤ j ∧ q (i - (s + m)) (j - (t + n))) := by
+  simp only [Nat.sub_sub]
+  constructor
+  · rintro ⟨hs, ht, hp | ⟨hm, hn, hq⟩⟩
+    · exact Or.inl ⟨hs, ht, hp⟩
+    · exact Or.inr ⟨by omega, by omega, hq⟩
+  · rintro (⟨hs, ht, hp⟩ | ⟨hm, hn, hq⟩)
+    · exact ⟨hs, ht, Or.inl hp⟩
+    · exact ⟨by omega, by omega, Or.inr ⟨by omega, by omega, hq⟩⟩
+
+private theorem shifted_cons₁ (t j n : Nat) (p e : Prop) (q : Nat → Prop) :
+    (t ≤ j ∧ (p ∨ (n ≤ j - t ∧ q (j - t - n))) ∧ e) ↔
+      (t ≤ j ∧ p ∧ e) ∨ (t + n ≤ j ∧ q (j - (t + n)) ∧ e) := by
+  simp only [Nat.sub_sub]
+  constructor
+  · rintro ⟨ht, hp | ⟨hn, hq⟩, he⟩
+    · exact Or.inl ⟨ht, hp, he⟩
+    · exact Or.inr ⟨by omega, hq, he⟩
+  · rintro (⟨ht, hp, he⟩ | ⟨hn, hq, he⟩)
+    · exact ⟨ht, Or.inl hp, he⟩
+    · exact ⟨by omega, Or.inr ⟨by omega, hq⟩, he⟩
+
+private theorem runsAt_cons (s t : Nat) (r : Run) (rs : List Run) :
+    runsAt A B s t (r :: rs) =
+      union A B (runsAt A B s t [r]) (runsAt A B (s + r.old) (t + r.new) rs) := by
+  have flipNew : r.flip.new = r.old := congrArg Run.old (Run.flip_flip r)
+  simp only [runsAt, union, Marque.Summary.mk.injEq, List.map_cons, List.map_nil]
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · funext i j
+    apply propext
+    rw [singletonCuts, Marque.cuts]
+    exact shifted_cons₂ _ _ _ _ _ _ _ _
+  · funext j i
+    apply propext
+    rw [singletonCuts, Marque.cuts, ← flipNew]
+    exact shifted_cons₂ _ _ _ _ _ _ _ _
+  · apply Paths.ext
+    intro i j e
+    simp only [Paths.union, Marque.links, and_false, or_false]
+    exact shifted_cons₂ s t i.val j.val r.old r.new _ (fun x y => Marque.links rs x y e)
+  · apply Paths.ext
+    intro _ j e
+    simp only [Paths.union, fresh, and_false, or_false]
+    exact shifted_cons₁ _ _ _ _ _ _
+  · apply Paths.ext
+    intro i _ e
+    simp only [Paths.union, fresh, and_false, or_false, flipNew]
+    exact shifted_cons₁ _ _ _ _ _ _
+private theorem recordsModel_runsAt {rs : List Extracted.step.Record} {s t : Nat}
+    (packed : recordsPacked A.size B.size s t rs) (nonempty : rs ≠ []) :
+    recordsModel A B rs = runsAt A B s t (rs.map fun r => decodeRun r.run) := by
+  induction rs generalizing s t with
+  | nil => exact (nonempty rfl).elim
+  | cons r rs ih =>
+    obtain ⟨hs, ht, _, tail⟩ := packed
+    have head : singleRecord A B r = runsAt A B s t [decodeRun r.run] := by
+      simp [singleRecord, runsAt, hs, ht, singletonCuts, Marque.links]
+    change union A B (singleRecord A B r) (recordsModel A B rs) = _
+    rw [head]
+    cases rs with
+    | nil => simp [recordsModel, union, runsAt]
+    | cons r' rs =>
+      rw [ih tail (by simp)]
+      exact (runsAt_cons A B s t (decodeRun r.run) ((r' :: rs).map fun r => decodeRun r.run)).symm
+
+private theorem recordsModel_read (records : List Extracted.step.Record) (p : Step A B)
+    (packed : recordsPacked A.size B.size 0 0 records) (nonempty : records ≠ [])
+    (runs : p.runs = records.map fun r => decodeRun r.run) :
+    recordsModel A B records = p.read := by
+  rw [recordsModel_runsAt A B packed nonempty, ← runs]
+  simp [runsAt, Step.read]
+
+
 private theorem adds_union (a b : Relations) (r : Extracted.step.Record)
     (h : adds a b (decodeRun r.run) r.source r.target) :
     readRelations A B b = union A B (readRelations A B a) (singleRecord A B r) := by
@@ -290,8 +398,9 @@ private theorem buildRecords (records : Slice Extracted.step.Record)
     · rw [value, adds_union A B a b r addsB, union_assoc]
       rfl
 
-private theorem decode_records (records : Slice Extracted.step.Record)
-    (fit : ∀ r ∈ records.val, recordFits r) (room : 3 * records.val.length ≤ Usize.max) :
+private theorem decode_nonempty (records : Slice Extracted.step.Record)
+    (fit : ∀ r ∈ records.val, recordFits r) (room : 3 * records.val.length ≤ Usize.max)
+    (nonempty : records.val ≠ []) :
     ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = recordsModel A B records.val := by
   let empty : Relations := ⟨Vec.new _, Vec.new _, Vec.new _, Vec.new _, Vec.new _⟩
   obtain ⟨out, run, value⟩ := buildRecords A B records fit empty 0#usize records.val rfl
@@ -303,22 +412,52 @@ private theorem decode_records (records : Slice Extracted.step.Record)
   have emptyUnion (p : Summary A B) : union A B (readRelations A B empty) p = p := by
     cases p
     simp [empty, union, readRelations, cuts, links, born, lost, linked, terminal, Vec.new, Paths.union, funext_iff]
-  exact ⟨out, run, value.trans (emptyUnion _)⟩
+  refine ⟨out, ?_, value.trans (emptyUnion _)⟩
+  simpa [Relations.decode_records, core.slice.Slice.is_empty, nonempty] using run
+
+private theorem clone_cuts (v : Vec CutBlock) : CloneVec.clone CutBlock.Insts.CoreCloneClone v = .ok v := by
+  have ok := Slice.clone_spec (s := v.slice) (clone := CutBlock.Insts.CoreCloneClone.clone)
+    (fun _ _ => rfl)
+  unfold CloneVec.clone
+  cases h : Slice.clone CutBlock.Insts.CoreCloneClone.clone v.slice <;> simp [h] at ok
+  simp [← ok]
 
 private theorem identity (len : U64) (size : A.size = len.val) :
     ∃ out, Relations.diagonal len = .ok out ∧ readRelations A A out = Summary.identity A := by
   unfold Relations.diagonal Vec.push
   have capacity : 1 ≤ U32.max := by scalar_tac
-  have clone (v : Vec CutBlock) : CloneVec.clone CutBlock.Insts.CoreCloneClone v = .ok v := by
-    have ok := Slice.clone_spec (s := v.slice) (clone := CutBlock.Insts.CoreCloneClone.clone)
-      (fun _ _ => rfl)
-    unfold CloneVec.clone
-    cases h : Slice.clone CutBlock.Insts.CoreCloneClone.clone v.slice <;> simp [h] at ok
-    simp [← ok]
-  split_ifs <;> simp [lift, clone, Vec.new, Vec.from, Vec.val, capacity, readRelations,
+  split_ifs <;> simp [lift, clone_cuts, Vec.new, Vec.from, Vec.val, capacity, readRelations,
     Marque.Summary.identity, funext_iff, born, lost, terminal, Paths.empty, cuts, block, links, linked, Block.denote,
     Paths.same, label, Label.one, Extracted.Label.IDENTITY, alloc.slice.Slice.into_vec,
     Aeneas.Std.Array.to_slice, Aeneas.Std.Array.make, ← size, Fin.ext_iff] <;> grind
+
+private theorem decode_empty (records : Slice Extracted.step.Record) (empty : records.val = [])
+    : ∃ out, Relations.decode_records records = .ok out ∧ readRelations A B out = runsAt A B 0 0 [] := by
+  unfold Relations.decode_records Relations.diagonal Vec.push
+  simp [core.slice.Slice.is_empty, empty, lift, clone_cuts, Vec.new, Vec.from, Vec.val,
+    alloc.slice.Slice.into_vec, Aeneas.Std.Array.to_slice, Aeneas.Std.Array.make, readRelations,
+    runsAt, Marque.cuts, Marque.links, fresh, cuts, links, born, lost, linked, terminal,
+    block, Block.denote, funext_iff, and_iff_left_iff_imp]
+
+private def decoded (rs : List Extracted.step.Record) : Summary A B :=
+  if rs.isEmpty then runsAt A B 0 0 [] else recordsModel A B rs
+
+private theorem decode_records (records : Slice Extracted.step.Record)
+    (fit : ∀ r ∈ records.val, recordFits r) (room : 3 * records.val.length ≤ Usize.max) :
+    ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = decoded A B records.val := by
+  by_cases empty : records.val = []
+  · simpa [decoded, empty] using decode_empty A B records empty
+  · simpa [decoded, empty] using decode_nonempty A B records fit room empty
+
+private theorem decode_records_read (records : Slice Extracted.step.Record) (p : Step A B)
+    (packed : recordsPacked A.size B.size 0 0 records.val)
+    (runs : p.runs = records.val.map fun r => decodeRun r.run) (room : 3 * records.val.length ≤ Usize.max) :
+    ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = p.read := by
+  obtain ⟨b, ok, value⟩ := decode_records A B records (recordsPacked_fits packed) room
+  refine ⟨b, ok, value.trans ?_⟩
+  by_cases empty : records.val = []
+  · simp [decoded, empty, runsAt, Step.read, runs]
+  · simpa [decoded, empty] using recordsModel_read A B records.val p packed empty runs
 
 variable {F G H : Type}
   (f : Fn F (Slice CutBlock × Slice CutBlock) (Vec CutBlock))
@@ -378,7 +517,11 @@ theorem refines :
         readRelations A B b = union A B (readRelations A B a) (singleRecord A B r)) ∧
     (∀ records : Slice Extracted.step.Record,
       (∀ r ∈ records.val, recordFits r) → 3 * records.val.length ≤ Usize.max →
-      ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = recordsModel A B records.val) ∧
+      ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = decoded A B records.val) ∧
+    (∀ (records : Slice Extracted.step.Record) (p : Step A B),
+      recordsPacked A.size B.size 0 0 records.val →
+      p.runs = (records.val.map fun r => decodeRun r.run) → 3 * records.val.length ≤ Usize.max →
+      ∃ b, Relations.decode_records records = .ok b ∧ readRelations A B b = p.read) ∧
     (∀ (v : Vec CutBlock) (s t : Range64) (r : Run) (rev : Bool),
       s.end.val = s.start.val + r.old → t.end.val = t.start.val + r.new →
       v.val.length + count (if rev then r.flip else r) ≤ Usize.max →
@@ -405,7 +548,7 @@ theorem refines :
         Relations.assemble f g h x yz cut join carry = .ok r ∧
         readRelations A D l = readRelations A D r) := by
   refine ⟨fun _ _ _ => rfl, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
-    fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B,
+    fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
     push_cuts, push_edit, identity A, assemble A B C f g h cut join carry, ?_⟩
   · intro U a b
     by_cases eq : a.key = b.key <;>
