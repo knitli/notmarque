@@ -5,3 +5,4 @@ marque crate::run::_::checked_add,crate::run::cut_matches,crate::step::event_end
 marque crate::query::placement Placement.lean
 marque crate::span::overlap,crate::summary::common_cuts Span.lean
 marque crate::history::check_join History.lean
+marque crate::summary::_::join,crate::trace::_::join Blocks.lean

@@ -18,7 +18,13 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [Placement.lean](Placement.lean) checks that mapping a closed interval through one run gives exactly the union of the reference placements of its cuts. This covers singleton queries and intermediate ranges. Search, translation into global offsets, range coalescing and the separate ICU convention have Rust tests.
 
-[Span.lean](Span.lean) checks the half-open intersection used to clip a record and join two links. The result exists exactly when both ranges contain a common intermediate unit. Rust tests cover space validation, fragment translation, event identity and splitting a query at each cut. For compaction the theorem checks every cut in the closed intersection, including the last cut of either range. Rust tests check the overlap sweep, summary composition and propagation of labelled blocks, partial losses, introductions and stage occurrences.
+[Span.lean](Span.lean) checks the half-open intersection used to clip a record and join two links. The result exists exactly when both ranges contain a common intermediate unit. Rust tests cover space validation, fragment translation, event identity and splitting a query at each cut. For compaction the theorem checks every cut in the closed intersection, including the last cut of either range.
+
+[Blocks.lean](Blocks.lean) checks the extracted `CutBlock::join` and `Link::join` against [relational composition](../lean/Marque/Blocks.lean). Inputs must be nonempty on each axis. Diagonals must have equal widths. A cut includes its upper endpoint. A link excludes it. Two ranges touching at one endpoint can therefore share a cut without sharing a unit.
+
+The proofs check that projection fits in `u64`, the output remains valid, and each output pair has a common intermediate witness and vice versa. A link carries the composed label of that same path. `Link::join` handles disjoint inputs itself. The cut proof assumes the overlap required by the caller. For triples, Lean skips disjoint cuts and propagates empty results, then proves that both groupings of the extracted pair joins give equal relations.
+
+This leaves the Rust sweep that selects pairs, normalization, terminal propagation and the assembly of `Summary::then` outside the proof. Rust tests compare those operations with retained histories and Lean fixtures.
 
 [History.lean](History.lean) checks how composition handles endpoint compatibility and overflow of the occurrence count. Rust tests cover the endpoint comparison, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 
