@@ -18,6 +18,8 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [Placement.lean](Placement.lean) checks that the compressed local answer (one point, both ends or the full range) expands to exactly the cuts permitted by the reference model. Search, translation into global offsets, range coalescing and the separate ICU convention have Rust tests.
 
+[Span.lean](Span.lean) checks the half-open intersection used to clip a record. Rust tests cover space validation, fragment translation, event identity and splitting a query at each cut.
+
 ## Register a production function
 
 Add a row to [targets](targets) with three whitespace-separated fields. List multiple entry points with commas and no spaces when they share a proof and generated types.
