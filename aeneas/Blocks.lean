@@ -199,6 +199,90 @@ private theorem link_join (a b : Link) (ha : (units a).Valid 1) (hb : (units b).
     · change tagged ((units out).denote 1) (label e) = _
       rw [eq, el]
 
+-- The singleton axis represents the anonymous endpoint. A loss projects backwards.
+private def window (t : AnonymousTerminal) : Block :=
+  ⟨(0, 1), readBounds (bounds t.query), false⟩
+
+private def oriented (x : Link) (birth : Bool) : Block :=
+  if birth then units x else ⟨(units x).target, (units x).source, (units x).diagonal⟩
+
+private def born (t : AnonymousTerminal) : Paths Unit Nat :=
+  fun _ i e => (window t).denote 1 0 i ∧ label t.label = e
+
+private def lost (t : AnonymousTerminal) : Paths Nat Unit :=
+  fun i _ e => (window t).denote 1 0 i ∧ label t.label = e
+
+private theorem backward (x : Link) (i j : Nat) :
+    (oriented x false).denote 1 j i ↔ (units x).denote 1 i j := by
+  simp [oriented, Block.denote]
+  grind
+
+private theorem carry_pair (t : AnonymousTerminal) (x : Link) (birth : Bool)
+    (ht : (window t).Valid 1) (hx : (units x).Valid 1)
+    (h : ((window t).common (oriented x birth)).1 + 1 ≤
+      ((window t).common (oriented x birth)).2) :
+    ∃ out, t.carry_pair x birth = .ok out ∧ (window out).Valid 1 ∧
+      if birth then born out = (born t).join (paths x)
+      else lost out = (paths x).join (lost t) := by
+  have hv : (oriented x birth).Valid 1 := by
+    cases birth
+    · exact ⟨hx.2.1, hx.1, fun hd => (hx.2.2 hd).symm⟩
+    · exact hx
+  let i := if birth then bounds x.source else bounds x.target
+  let o := if birth then bounds x.target else bounds x.source
+  obtain ⟨c, hc, ec⟩ := shared (bounds t.query) i
+  have hi : readBounds i = (oriented x birth).source := by cases birth <;> rfl
+  have ho : readBounds o = (oriented x birth).target := by cases birth <;> rfl
+  have hd : diagonal x.label.alignment = (oriented x birth).diagonal := by cases birth <;> rfl
+  have he : readBounds c = (window t).common (oriented x birth) := by
+    rw [Block.common, ← hi]
+    exact ec
+  have hw : diagonal x.label.alignment = true → i.2.val - i.1.val = o.2.val - o.1.val := by
+    change diagonal x.label.alignment = true →
+      (readBounds i).2 - (readBounds i).1 = (readBounds o).2 - (readBounds o).1
+    rw [hi, ho, hd]
+    exact hv.2.2
+  have limits : i.1.val ≤ c.1.val ∧ c.1.val ≤ c.2.val ∧ c.2.val ≤ i.2.val := by
+    rw [Block.common, ← hi] at h
+    simp only [window, readBounds, Prod.mk.injEq] at ec h
+    omega
+  obtain ⟨u, hu, eu⟩ := projection (diagonal x.label.alignment) i o c
+    limits.1 limits.2.1 limits.2.2 hw
+  obtain ⟨e, hf, el, _⟩ := follow (if birth then t.label else x.label)
+    (if birth then x.label else t.label)
+  let out : AnonymousTerminal := ⟨⟨u.1, u.2⟩, e⟩
+  have eq : window out = (window t).join (oriented x birth) := by
+    change Block.mk (0, 1) (readBounds u) false = _
+    rw [eu, hi, ho, hd, he]
+    rfl
+  refine ⟨out, ?_, eq.symm ▸ Block.join_valid ht hv h, ?_⟩
+  · have hp := link_project x birth c u (by cases birth <;> exact hu)
+    obtain ⟨_, _⟩ := c
+    cases birth <;> simp [i, bounds] at hc hf <;>
+      simp [AnonymousTerminal.carry_pair, Link.middle, hc, hp, hf, out]
+  · have rel : (window out).denote 1 = via ((window t).denote 1) ((oriented x birth).denote 1) :=
+      eq.symm ▸ Block.join_denote ht hv h
+    change label out.label = _ at el
+    cases birth
+    · change lost out = (paths x).join (lost t)
+      apply Paths.ext
+      intro i _ e
+      simp only [lost, rel, via, backward]
+      constructor
+      · rintro ⟨⟨j, p, q⟩, rfl⟩
+        exact ⟨j, _, _, ⟨q, rfl⟩, ⟨p, rfl⟩, el.symm⟩
+      · rintro ⟨j, _, _, ⟨q, rfl⟩, ⟨p, rfl⟩, rfl⟩
+        exact ⟨⟨j, p, q⟩, el⟩
+    · change born out = (born t).join (paths x)
+      apply Paths.ext
+      intro _ i e
+      simp only [born, rel, via]
+      constructor
+      · rintro ⟨⟨j, p, q⟩, rfl⟩
+        exact ⟨j, _, _, ⟨p, rfl⟩, ⟨q, rfl⟩, el.symm⟩
+      · rintro ⟨j, _, _, ⟨p, rfl⟩, ⟨q, rfl⟩, rfl⟩
+        exact ⟨⟨j, p, q⟩, el⟩
+
 private def cutPair (a b : CutBlock) : Result (Option CutBlock) := do
   if ((cuts a).common (cuts b)).1 ≤ ((cuts a).common (cuts b)).2 then
     let out ← a.join b
@@ -276,6 +360,12 @@ theorem refines :
         (cuts out).denote 0 = via ((cuts a).denote 0) ((cuts b).denote 0)) ∧
     (∀ a b : Link, (units a).Valid 1 → (units b).Valid 1 →
       ∃ out, a.join b = .ok out ∧ wellFormed out ∧ answer out = (paths a).join (paths b)) ∧
+    (∀ (t : AnonymousTerminal) (x : Link) (birth : Bool),
+      (window t).Valid 1 → (units x).Valid 1 →
+      ((window t).common (oriented x birth)).1 + 1 ≤ ((window t).common (oriented x birth)).2 →
+      ∃ out, t.carry_pair x birth = .ok out ∧ (window out).Valid 1 ∧
+        if birth then born out = (born t).join (paths x)
+        else lost out = (paths x).join (lost t)) ∧
     AssociativeOn cutPair cutValid cutAnswer ∧
     AssociativeOn Link.join wellFormed answer :=
-  ⟨cut_join, link_join, cut_assoc, link_assoc⟩
+  ⟨cut_join, link_join, carry_pair, cut_assoc, link_assoc⟩

@@ -26,7 +26,11 @@ The proofs check that projection fits in `u64`, the output remains valid, and ea
 
 [Sweep.lean](Sweep.lean) checks both loops of the extracted Rust traversal, including slice reads, index increments, the inclusive endpoint test and the order of callback arguments. Each row carries its original index. For any sorted permutation of valid intervals, a callback that adds a weight per index pair accumulates exactly the sum over the overlapping Cartesian product. Assigning weight one to a single pair and zero elsewhere checks its multiplicity even when coordinates repeat.
 
-Rust builds and sorts the rows and looks up payloads by index outside the proof. An indexed Rust oracle checks that wiring before deduplication. Normalization, terminal propagation and assembly of `Summary::then` still rely on tests. Integration tests compare summaries with retained histories and Lean fixtures.
+Rust builds and sorts the rows and looks up payloads by index outside the proof. An indexed Rust oracle checks that wiring before deduplication. Integration tests compare summaries with retained histories and Lean fixtures.
+
+For each overlapping terminal and link, [Blocks.lean](Blocks.lean) checks that the projected interval is nonempty and represents exactly the composed paths. Introductions follow a link forward. Losses follow it backward, with labels composed in source-to-target order.
+
+[Normalize.lean](Normalize.lean) checks the Rust callback that merges touching or overlapping terminal ranges with the same label. It proves that the corresponding scan preserves every label at every unit for any permutation ordered by start within each label. Rust sorting, the standard library’s deduplication loop, retention of existing terminals and assembly of the five relations remain outside these proofs.
 
 [History.lean](History.lean) checks how composition handles endpoint compatibility and overflow of the occurrence count. Rust tests cover the endpoint comparison, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
 
