@@ -26,10 +26,16 @@ impl fmt::Display for HistoryError {
 }
 impl core::error::Error for HistoryError {}
 
-fn check_join(compatible: bool, left: usize, right: usize) -> Result<(), HistoryError> {
-    if !compatible {
-        return Err(HistoryError::IncompatibleSpace);
+pub(crate) fn check_space(compatible: bool) -> Result<(), HistoryError> {
+    if compatible {
+        Ok(())
+    } else {
+        Err(HistoryError::IncompatibleSpace)
     }
+}
+
+fn check_join(compatible: bool, left: usize, right: usize) -> Result<(), HistoryError> {
+    check_space(compatible)?;
     match left.checked_add(right) {
         Some(_) => Ok(()),
         None => Err(HistoryError::StageOverflow),

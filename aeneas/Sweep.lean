@@ -255,18 +255,68 @@ private theorem run_sweep {S : Type} {cb : Callback S} {value : S → Nat} {w : 
           rfl
 termination_by xs.length + ys.length
 
-theorem refines :
-    (∀ a b : Closed, pivot a b = .ok (choose a b)) ∧
-    (∀ start limit : U64, reached start limit = .ok (inside start limit)) ∧
+private def Weighted : Prop :=
     (∀ {S : Type} (cb : Callback S) (value : S → Nat) (w : Usize → Usize → Nat),
       counts cb value w → ∀ (left right : Rows) (s : S) (xs ys us vs : List Row),
       left.val = xs.map encode → right.val = ys.map encode →
       ordered 0 xs → ordered 0 ys → xs.Perm us → ys.Perm vs →
       ∃ t, traverse cb left right s = .ok t ∧
-        value t = value s + cartesian (weight w) us vs) := by
-  refine ⟨choose_ok, reached_ok, ?_⟩
+        value t = value s + cartesian (weight w) us vs)
+
+private theorem weighted : Weighted := by
   intro S cb value w hc left right s xs ys us vs hl hr hx hy px py
   obtain ⟨t, run, vt⟩ := run_sweep hc left right s 0#usize 0#usize xs ys
     (by simpa [suffix] using hl) (by simpa [suffix] using hr)
   rw [exact_pairs _ xs ys hx hy, cartesian_perm _ px py] at vt
   exact ⟨t, run, vt⟩
+
+private abbrev Pair := Usize × Usize
+
+private def collectPairs : Callback (List Pair) :=
+  ⟨⟨fun _ _ => .ok ()⟩, fun acc pair => .ok ((), pair :: acc)⟩
+
+private def indicator (p : Pair) (i j : Usize) : Nat :=
+  if (i, j) == p then 1 else 0
+
+private def matchesFor (x : Row) (ys : List Row) :=
+  ys.filterMap fun y => if hit x y then some (x.occurrence, y.occurrence) else none
+
+private theorem count_matches (p : Pair) (x : Row) (ys : List Row) :
+    (matchesFor x ys).count p =
+      total (fun y => if hit x y then weight (indicator p) x y else 0) ys := by
+  induction ys with
+  | nil => rfl
+  | cons y ys ih =>
+    by_cases h : hit x y <;>
+      simp [matchesFor, h, List.count_cons, total, weight, indicator, Nat.add_comm] at ih ⊢ <;>
+      exact ih
+
+private theorem count_pairs (p : Pair) (xs ys : List Row) :
+    (xs.flatMap fun x => matchesFor x ys).count p = cartesian (weight (indicator p)) xs ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.flatMap_cons, List.count_append, ih, count_matches]
+    rfl
+
+theorem refines :
+    (∀ a b : Closed, pivot a b = .ok (choose a b)) ∧
+    (∀ start limit : U64, reached start limit = .ok (inside start limit)) ∧
+    Weighted ∧
+    (∀ (left right : Rows) (xs ys us vs : List Row),
+      left.val = xs.map encode → right.val = ys.map encode →
+      ordered 0 xs → ordered 0 ys → xs.Perm us → ys.Perm vs →
+      ∃ out, traverse collectPairs left right [] = .ok out ∧
+        out.Perm (us.flatMap fun x => matchesFor x vs)) := by
+  refine ⟨choose_ok, reached_ok, weighted, ?_⟩
+  intro left right xs ys us vs hl hr hx hy px py
+  have applyWeight (p : Pair) := weighted collectPairs (List.count p) (indicator p)
+    (by intro s x y; exact ⟨_, rfl, List.count_cons⟩) left right [] xs ys us vs hl hr hx hy px py
+  obtain ⟨out, run, _⟩ := applyWeight (0#usize, 0#usize)
+  refine ⟨out, run, List.perm_iff_count.mpr ?_⟩
+  intro p
+  obtain ⟨other, eq, val⟩ := applyWeight p
+  rw [run] at eq
+  have same : out = other := by simpa using eq
+  rw [same]
+  simpa only [List.count_nil, Nat.zero_add, count_pairs] using val
