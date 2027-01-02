@@ -33,7 +33,7 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 
 ### Extraction limits observed with the pinned toolchain
 
-- `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The sweep accepts any sorted permutation.
+- `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The generated mutable closure also fails Lean type checking, including with move capture. The extracted sweep accepts any sorted permutation and agrees with replaying the same sequence of callbacks from any initial state.
 - `Relations::from_records` reaches the mutable callback for `Vec::dedup_by`. Aeneas cannot translate its lifetime constraints. The record update and merge callback are checked separately.
 - Extracting `History::compact` reaches the unsupported type in `Space<U>` and the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
 
