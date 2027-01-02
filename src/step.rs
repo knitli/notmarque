@@ -5,11 +5,14 @@ use core::{fmt, marker::PhantomData, ops::Range};
 /// Byte offsets. Other units can use any caller-defined marker type.
 pub enum Bytes {}
 
+// Aeneas models this marker as a singleton without translating its function type.
+struct UnitMarker<U>(PhantomData<fn() -> U>);
+
 /// A version and its length in units of `U`.
 pub struct Space<U = Bytes> {
     pub key: u64,
     pub len: u64,
-    unit: PhantomData<fn() -> U>,
+    unit: PhantomData<UnitMarker<U>>,
 }
 
 impl<U> Space<U> {

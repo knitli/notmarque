@@ -11,6 +11,27 @@ fn keys(h: &History) -> Vec<u64> {
 }
 
 #[test]
+fn space_marker_preserves_covariance_and_auto_traits() {
+    use std::cell::RefCell;
+    use std::marker::PhantomPinned;
+    use std::panic::{RefUnwindSafe, UnwindSafe};
+    use std::rc::Rc;
+
+    type Marker<'a> = (&'a str, Rc<RefCell<PhantomPinned>>);
+
+    fn shorten<'a>(space: Space<Marker<'static>>, _lifetime: &'a ()) -> Space<Marker<'a>> {
+        space
+    }
+
+    fn assert_traits<T: Copy + Send + Sync + Unpin + UnwindSafe + RefUnwindSafe>() {}
+
+    assert_traits::<Space<Marker<'_>>>();
+    assert_eq!(shorten(Space::new(2, 3), &()), Space::new(2, 3));
+    assert_eq!(size_of::<Space<Marker<'_>>>(), size_of::<(u64, u64)>());
+    assert_eq!(align_of::<Space<Marker<'_>>>(), align_of::<(u64, u64)>());
+}
+
+#[test]
 fn identities_are_typed_boundaries_and_real_keeps_are_visible() {
     struct Glyph;
     let a = Space::<Glyph>::new(10, 3);

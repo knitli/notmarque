@@ -13,9 +13,10 @@ run_cmd do
   let some targets ← IO.getEnv "AENEAS_TARGETS"
     | throwError "Missing AENEAS_TARGETS"
   let used := thm.type.getUsedConstants
+  let source := if (env.getModuleIdx? `Extracted.Funs).isSome then `Extracted.Funs else `Extracted
   for target in targets.splitOn "," do
     let n := ("Extracted." ++ target).toName
-    unless moduleOf n == some `Extracted do
+    unless moduleOf n == some source do
       throwError "Missing extracted target {n}"
     let some (.defnInfo _) := env.find? n
       | throwError "Expected an extracted definition for {n}"

@@ -23,19 +23,19 @@ The [design contract](edit-semantics.md#four-decisions) governs future changes. 
 - [#20](https://github.com/knitli/notmarque/pull/20) connected the two extracted Rust loops to that theorem for any sorted permutation of valid input rows. A collecting callback now also checks the full multiset of index pairs.
 - [#21](https://github.com/knitli/notmarque/pull/21) verified projection of introductions and losses through each overlapping link and the terminal normalization callback.
 
-[Assembly.lean](../aeneas/Assembly.lean) proves the compact identity for every representable length and the update to all five relations for each decoded record. It proves that Rust assembles the five relations associatively **provided each inner call satisfies its contract**. [History.lean](../aeneas/History.lean) checks the key and length comparison, compatibility guard and stage overflow.
+[Assembly.lean](../aeneas/Assembly.lean) proves the compact identity for every representable length and the update to all five relations over the whole record slice before normalization. It checks Rust’s diagonal and label decisions. It assumes the builder supplied matching endpoints and that three cut blocks per record fit in the index range. It proves that Rust assembles the five relations associatively **provided each inner call satisfies its contract**. [History.lean](../aeneas/History.lean) checks the key and length comparison, compatibility guard and stage overflow.
 
 ## Remaining proof obligations
 
 1. Discharge the [assembly contracts](../aeneas/Assembly.lean) for the production calls. Connect the [verified row construction and dispatch](../aeneas/Indexed.lean) to sorting, traversal, joins and output collection. Include retention of existing introductions and losses. The proofs of permutation and adjacent deduplication describe the required library behavior.
-2. Connect the public wrapper to the checked endpoints and five fields. The pinned extractor cannot translate the function type in the unit marker on `Space<U>`. Preserve the marker’s type guarantees.
-3. Verify the decoding of record widths and labels, the loop over a whole step and the shared tree fold in `History::compact` against the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
+2. Connect the public wrapper to the checked endpoints and five fields. The constructor and equality on `Space<U>` now extract with a singleton model of its private zero-sized marker. Rust tests check covariance, layout and auto traits.
+3. Connect the builder’s range invariants, empty-step dispatch, normalization and the shared tree fold in `History::compact` against the reference history. Reusing a cached subtree must preserve each occurrence. Keep balancing, slicing, named traces, builder rollback and metadata separate in the [proof inventory](../aeneas/README.md).
 
 ### Extraction limits observed with the pinned toolchain
 
 - `summary::pairs` depends on standard library sorting. The extractor treats `sort_unstable_by_key` as an axiom, which the [audit](../aeneas/Audit.lean) rejects. The generated mutable closure also fails Lean type checking, including with move capture. The extracted sweep accepts any sorted permutation and agrees with replaying the same sequence of callbacks from any initial state.
 - `Relations::from_records` reaches the mutable callback for `Vec::dedup_by`. Aeneas cannot translate its lifetime constraints. The record update and merge callback are checked separately.
-- Extracting `History::compact` reaches the unsupported type in `Space<U>` and the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
+- Extracting `History::compact` still reaches the function arguments of the memoized fold. The current proof covers the relation operations below those wrappers.
 
 For each change, check for divergent implementations and dropped evidence. If a defect recurs, fix the shared representation or operation and add a proof or regression check. Keep [independent path enumeration](../tests/composition.rs) and [Lean fixture comparisons](../ci/lean.rs) alongside extraction.
 

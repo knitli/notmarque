@@ -8,4 +8,4 @@ marque summary.CutBlock.join,trace.Link.join,summary.AnonymousTerminal.carry_pai
 marque summary.indexed,summary.emit_at Indexed.lean
 marque summary.pivot,summary.reached,summary.traverse Sweep.lean
 marque summary.AnonymousTerminal.merge Normalize.lean
-marque summary.Relations.assemble,summary.Relations.diagonal,summary.Relations.push_edit,summary.CutBlock.push_record Assembly.lean
+marque step.Space.new,step.Space.Insts.CoreCmpPartialEqSpace.eq,summary.Summary.identity,summary.Summary.impl.source,summary.Summary.impl.target,summary.Relations.decode_records,summary.Relations.push_record,run.Run.diagonal,run.Run.evidence,summary.Relations.assemble,summary.Relations.diagonal,summary.Relations.push_edit,summary.CutBlock.push_record Assembly.lean

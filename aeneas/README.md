@@ -34,13 +34,15 @@ For each overlapping terminal and link, [Blocks.lean](Blocks.lean) checks that t
 
 [Normalize.lean](Normalize.lean) checks the Rust callback that merges touching or overlapping terminal ranges with the same label. It proves that the corresponding scan preserves every label at every unit for any permutation ordered by start within each label. For cuts and links, [the block model](../lean/Marque/Blocks.lean) shows that permuting rows and deleting adjacent duplicates preserves every cut pair and labelled unit pair. These proofs model sorting and deduplication. They do not extract the Rust standard library.
 
-[Assembly.lean](Assembly.lean) checks the extracted constructor for an identity of any representable length. For each edit, it checks the Rust updates to all five vectors. The new forward and reverse blocks denote exactly the permitted cuts, and the links, introductions and losses retain all prior evidence and add exactly the run’s labelled paths. The proof assumes room for the pushes and that the supplied ranges, diagonal flag and label match the run. Rust tests cover the record conversion, iteration and empty steps between distinct versions.
+[Assembly.lean](Assembly.lean) checks the extracted constructor for an identity of any representable length. For each edit, it checks the Rust updates to all five vectors. The new forward and reverse blocks denote exactly the permitted cuts, and the links, introductions and losses retain all prior evidence and add exactly the run’s labelled paths. The proof assumes room for the pushes and that the supplied ranges, diagonal flag and label match the run. It also checks the Rust record loop before normalization. Each run variant decodes to its mathematical run, and the loop returns the union of all five relations for every supplied record. The theorem assumes that the record endpoints match the decoded widths and that capacity is available. [The external type model](Assembly.TypesExternal.lean) represents Rust’s `NonZeroU64` as a positive `U64` subtype in Lean. Aeneas’s split extraction supplies the generated functions, and the same axiom audit applies. Rust tests cover the empty-record dispatch and normalized output.
 
 The same proof file checks how Rust assembles the five vectors, including reverse operand order and which terminals propagate through which links. If the five calls succeed and each satisfies its relation contract, assembly implements `Marque.Summary.comp` and both groupings give equal observations.
 
 The assembly proof takes those contracts as hypotheses. The individual proofs above do not yet establish them for the complete Rust calls. Remaining work includes connecting the sorted inputs and payload callbacks to each join, showing that existing terminals survive collection, and verifying the wrappers that supply spaces and operations.
 
 [History.lean](History.lean) checks equality of key and length pairs, the shared compatibility guard and overflow of the occurrence count. Rust tests cover passing the right endpoints, tree balancing, sharing, ordered traversal, stage slicing and propagation of disjoint cut ranges across stages.
+
+[Assembly.lean](Assembly.lean) checks that the public constructor preserves key and length and that Rust equality compares both fields for any unit type. Charon keeps the private zero-sized marker opaque. The [external type model](Assembly.TypesExternal.lean) gives it the single value of `Unit`. The proof also checks the public summary endpoint accessors and that `Summary::identity` sets both endpoints to the supplied space and denotes the model identity on that version.
 
 [Metadata.lean](../lean/Marque/Metadata.lean) proves the agreement and grouping laws for the reference model. The sparse Rust table, host equivalence callback and shared-subtree traversal have [Rust tests](../tests/metadata.rs). They are outside the extracted proofs.
 
@@ -53,6 +55,8 @@ marque Label.follow,Label.unit_claim Evidence.lean
 ```
 
 Add the proof file here. Each row gets its own `Extracted` module and namespace. Import `Extracted` and the Lean specification you need. State a top-level theorem named `refines` about the generated function, including how the Rust result represents the model's answer. See [Smoke.lean](Smoke.lean) for the minimal shape.
+
+For an external data type, the runner recognizes a sibling `<proof stem>.TypesExternal.lean` and uses Aeneas split output. Review the representation against Rust. The type model is a trust boundary. The registered functions must still come from the freshly generated `Extracted.Funs` module.
 
 [The audit](Audit.lean) checks that the theorem was declared by the proof file, its statement directly names every registered function defined in the fresh extraction, and its transitive axiom dependencies stay within the same three foundational axioms as the model. A name check cannot establish the strength of a claim. Review its preconditions, result and failure cases. Coverage is limited to the registered theorems. Adding Rust source with an empty registry fails the job.
 

@@ -21,7 +21,7 @@ pub struct Summary<U = Bytes> {
     relations: Relations,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Relations {
     forward: Vec<CutBlock>,
     reverse: Vec<CutBlock>,
@@ -335,20 +335,37 @@ impl Relations {
         if records.is_empty() {
             return Self::diagonal(0);
         }
-        let mut out = Self::default();
-        for r in records {
-            out.push_edit(
-                r.source.clone(),
-                r.target.clone(),
-                r.run.diagonal(),
-                r.run.evidence(),
-            );
-        }
+        let mut out = Self::decode_records(records);
         out.forward.dedup();
         out.reverse.dedup();
         AnonymousTerminal::normalize(&mut out.born);
         AnonymousTerminal::normalize(&mut out.lost);
         out
+    }
+
+    fn decode_records(records: &[Record]) -> Self {
+        let mut out = Self {
+            forward: Vec::new(),
+            reverse: Vec::new(),
+            links: Vec::new(),
+            born: Vec::new(),
+            lost: Vec::new(),
+        };
+        let mut i = 0;
+        while i < records.len() {
+            out.push_record(&records[i]);
+            i += 1;
+        }
+        out
+    }
+
+    fn push_record(&mut self, r: &Record) {
+        self.push_edit(
+            r.source.start..r.source.end,
+            r.target.start..r.target.end,
+            r.run.diagonal(),
+            r.run.evidence(),
+        );
     }
 
     fn push_edit(&mut self, source: Range<u64>, target: Range<u64>, diagonal: bool, label: Label) {
