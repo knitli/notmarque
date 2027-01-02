@@ -1,0 +1,13 @@
+[package]
+name = "marque-conformance"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[test]]
+name = "lean"
+path = "lean.rs"
+
+[dev-dependencies]
+marque = { path = ".." }
+serde_json = "1"

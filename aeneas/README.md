@@ -6,7 +6,7 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [The selector](scope.sh) compares the PR merge result, merge group or push to its base. Manual runs and unavailable bases always run the applicable check.
 
-- Changes to Rust sources, Cargo manifests and lockfiles, Cargo configuration, Rust or Lean toolchains, Lake configuration, the workflow or this directory's verification files trigger Aeneas. The top-level `tests/`, `benches/` and `examples/` directories are excluded from Rust source selection.
+- Changes to Rust sources, Cargo manifests and lockfiles, Cargo configuration, Rust or Lean toolchains, Lake configuration, the workflow or this directory's verification files trigger Aeneas. The separate `ci/` conformance package and the top-level `tests/`, `benches/` and `examples/` directories are excluded from Rust source selection.
 - With production bindings, changes to `lean/Marque.lean` or `lean/Marque/` also recheck every binding. A helper change can affect an entry point in another file.
 - Other changes run the inexpensive selector tests and skip tool installation. The reference fixtures have their own check.
 

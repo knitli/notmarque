@@ -75,9 +75,27 @@ Use `history.annotate([(key, payload)])` with the `EventRef` of a logical event.
 
 Use `map` to change payload types, `history()` to borrow the original history, and `erase()` to release this table and keep the steps. Other handles may still retain data. `compact()` returns a summary with neither metadata nor events. See the [PDF example](../examples/pdf.rs) for a host-supplied geometry table.
 
-### Optional ICU comparison
+### Run the checks
 
-With ICU4C 79.1 headers and libraries available through `pkg-config`, compare all short test sequences with the C++ implementation. This check runs locally on demand.
+The **Rust checks** job runs the crate tests, doctests, PDF example, formatting,
+Clippy and rustdoc. A separate test package compares the public Rust API with
+[Lean’s endpoint tables](../fixtures/README.md). Its JSON dependency stays out of
+the published crate. Run these checks from the repository root.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo test --locked --examples
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
+cargo fmt --manifest-path ci/Cargo.toml --check
+cargo clippy --manifest-path ci/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path ci/Cargo.toml --locked
+```
+
+### ICU comparison
+
+With ICU4C 79.1 headers and libraries available through `pkg-config`, compare all short test sequences with the C++ implementation. CI runs this comparison on relevant changes. Local Cargo tests skip it unless you supply the ICU output.
 
 ```sh
 mkdir -p target
