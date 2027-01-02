@@ -78,16 +78,24 @@ pub struct Coarse {
     pub changed_offset: u64,
 }
 
+pub(crate) fn axes<'a>(
+    source: &'a Range<u64>,
+    target: &'a Range<u64>,
+    reverse: bool,
+) -> (&'a Range<u64>, &'a Range<u64>) {
+    if reverse {
+        (target, source)
+    } else {
+        (source, target)
+    }
+}
+
 impl Record {
     pub fn changed(&self) -> bool {
         !matches!(self.run, Run::Keep(_))
     }
     pub(crate) fn axes(&self, reverse: bool) -> (&Range<u64>, &Range<u64>) {
-        if reverse {
-            (&self.target, &self.source)
-        } else {
-            (&self.source, &self.target)
-        }
+        axes(&self.source, &self.target, reverse)
     }
 }
 

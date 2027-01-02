@@ -42,6 +42,19 @@ fn compare(h: &History, s: &Summary) {
 }
 
 #[test]
+fn empty_step_keeps_distinct_endpoints() {
+    let a = Space::new(1, 0);
+    let b = Space::new(2, 0);
+    let step = Builder::<marque::Bytes>::new(7, a, b).finish().unwrap();
+    let h = History::from(step);
+    let summary = h.compact();
+    assert_eq!((summary.source(), summary.target()), (a, b));
+    compare(&h, &summary);
+    assert_eq!(summary.forward_cut(0).unwrap().unique(), Some(0));
+    assert_eq!(summary.reverse_cut(0).unwrap().unique(), Some(0));
+}
+
+#[test]
 fn compact_before_or_after_each_join() {
     let runs = [
         Run::keep(1),
@@ -60,6 +73,7 @@ fn compact_before_or_after_each_join() {
     }
     let summaries: Vec<_> = steps.iter().map(History::compact).collect();
     for (a, x) in steps.iter().zip(&summaries) {
+        compare(a, x);
         for (b, y) in steps.iter().zip(&summaries) {
             let Ok(ab) = a.then(b) else { continue };
             for (c, z) in steps.iter().zip(&summaries) {
