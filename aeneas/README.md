@@ -14,7 +14,7 @@ The **Aeneas** job in the [Lean workflow](../.github/workflows/lean.yml) uses Ch
 
 [Evidence.lean](Evidence.lean) checks that `Label::follow` and `Label::unit_claim` succeed and agree with [the model](../lean/Marque/Evidence.lean) on all nine labels and all 81 ordered pairs. The set operations and aggregate report have exhaustive Rust tests.
 
-[Run.lean](Run.lean) checks `Lengths::checked_add` against mathematical sums, including the exact overflow condition on either axis. It checks the extracted cut predicate against `Marque.Run.cuts` for any representable widths and offsets. Rust tests cover construction, width and alignment selection, bounds errors, reversal and unit links.
+[Run.lean](Run.lean) checks `Lengths::checked_add` against mathematical sums, including the exact overflow condition on either axis. It also verifies the builder’s event endpoint check, including the distinction between arithmetic overflow and a representable sum exceeding either declared length. Rust tests cover event grouping, chunk accumulation, rollback and storage. The theorem checks the extracted cut predicate against `Marque.Run.cuts` for any representable widths and offsets. Rust tests cover construction, width and alignment selection, bounds errors, reversal and unit links.
 
 ## Register a production function
 
