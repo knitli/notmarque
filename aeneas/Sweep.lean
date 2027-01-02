@@ -105,11 +105,11 @@ private theorem exact_pairs (w : Row → Row → Nat) (xs ys : List Row)
     | cons y ys =>
       rw [sweep]
       by_cases le : x.span.1.val ≤ y.span.1.val
-      · simp only [choose, if_pos le]
+      · simp only [choose, ite_eq_left le]
         have h : ordered x.span.1.val (y :: ys) := ⟨le, hy.2⟩
         exact congrArg₂ Nat.add (prefix_exact x (w x) _ _ (Nat.le_refl _) h)
           (exact_pairs w xs (y :: ys) (lower hx.2) hy)
-      · simp only [choose, if_neg le]
+      · simp only [choose, ite_eq_right le]
         have h : ordered y.span.1.val (x :: xs) := ⟨Nat.le_of_lt (Nat.lt_of_not_le le), hx.2⟩
         rw [column]
         exact congrArg₂ Nat.add (prefix_exact y (fun a => w a y) _ _ (Nat.le_refl _) h)
@@ -124,5 +124,6 @@ theorem refines :
   refine ⟨?_, ?_, exact_pairs⟩
   · rintro ⟨a, b⟩ ⟨c, d⟩
     simp [pivot, choose]
+    split_ifs <;> rfl
   · intro start limit
     simp [reached, inside]
