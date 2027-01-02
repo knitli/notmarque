@@ -501,6 +501,29 @@ private def actualLengths {U : Type} (b : Extracted.step.Builder U) : Extracted.
   | none => ⟨0#u64, 0#u64⟩
   | some r => ⟨r.source.end, r.target.end⟩
 
+private theorem packedEnd {s t m n : Nat} {rs : List Extracted.step.Record}
+    (packed : recordsPacked m n s t rs) :
+    (match rs.getLast? with
+     | none => (s, t)
+     | some r => (r.source.end.val, r.target.end.val)) = (m, n) := by
+  induction rs generalizing s t with
+  | nil => exact Prod.ext packed.1 packed.2
+  | cons r rs ih =>
+    obtain ⟨hs, ht, ⟨es, et⟩, rest⟩ := packed
+    cases rs with
+    | nil =>
+      change (r.source.end.val, r.target.end.val) = _
+      rw [es, et, hs, ht]
+      exact ih rest
+    | cons r' rs => exact ih rest
+
+private theorem actual_end {U : Type} (b : Extracted.step.Builder U) {m n : Nat}
+    (packed : recordsPacked m n 0 0 b.records.val) :
+    (actualLengths b).source.val = m ∧ (actualLengths b).target.val = n := by
+  have endPair := packedEnd packed
+  unfold actualLengths
+  cases h : b.records.val.getLast? <;> simpa [h] using endPair
+
 private theorem builder_lengths {U : Type} (b : Extracted.step.Builder U) :
     b.lengths = .ok (actualLengths b) := by
   unfold actualLengths
@@ -667,6 +690,20 @@ private theorem changed_bound {event : Usize} {s t m n changed final : Nat} {rs 
     exact Nat.add_le_add bound (by unfold changedWidth; split <;> simp)
 
 theorem refines :
+    (∀ (U : Type) (k : U64) (s t : Extracted.step.Space U),
+      ∃ b, Extracted.step.Builder.new k s t = .ok b ∧
+        b.key = k ∧ b.source = s ∧ b.target = t ∧ b.events.val = [] ∧ b.records.val = [] ∧
+        b.changed.val = 0 ∧ recordsPacked 0 0 0 0 b.records.val) ∧
+    (∀ (U : Type) (b : Extracted.step.Builder U) (m n : Nat),
+      recordsPacked m n 0 0 b.records.val →
+      ∃ lengths, b.lengths = .ok lengths ∧ lengths.source.val = m ∧ lengths.target.val = n) ∧
+    (∀ (U : Type) (b : Extracted.step.Builder U) (p : Step (version b.source) (version b.target)),
+      recordsPacked b.source.len.val b.target.len.val 0 0 b.records.val →
+      p.runs = (b.records.val.map fun r => decodeRun r.run) →
+      3 * b.records.val.length ≤ Usize.max →
+      b.finish = .ok (.Ok b) ∧ ∃ records out, Extracted.step.Step.fine b = .ok records ∧
+        Relations.decode_records records = .ok out ∧
+        readRelations (version b.source) (version b.target) out = p.read) ∧
     (∀ (U F : Type) (cb : Fn F AppendRun AppendLengths) (widths : F)
       (b : Extracted.step.Builder U) (runs : Slice AppendRun) (start : AppendLengths),
       (∀ r ∈ runs.val, ∃ w, cb.call widths r = .ok w ∧ widthMatches r w) →
@@ -755,10 +792,24 @@ theorem refines :
         Extracted.summary.Summary.assemble f g h x yz cut join carry = .ok r ∧
         l.source = x.source ∧ l.target = z.target ∧ r.source = x.source ∧ r.target = z.target ∧
         readRelations A D l.relations = readRelations A D r.relations) := by
-  refine ⟨?_, fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl,
+  refine ⟨?_, ?_, ?_, ?_, fun _ b => builder_lengths b, fun _ b => builder_finish b, ?_, fun _ _ _ => rfl,
     fun _ => space_eq, fun _ => compatible, ?_, fun _ _ => ⟨rfl, rfl⟩, ?_,
     fun r => ⟨decode_diagonal r, decode_evidence r⟩, ?_, decode_records A B, decode_records_read A B,
     push_cuts, push_edit, identity A, fun _ => assemble A B C f g h cut join carry, ?_⟩
+  · intro U k s t
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩⟩
+  · intro U b m n packed
+    exact ⟨_, builder_lengths b, actual_end b packed⟩
+  · intro U b p packed runs room
+    obtain ⟨hs, ht⟩ := actual_end b packed
+    constructor
+    · simp [builder_finish, UScalar.eq_equiv, hs, ht]
+    · have slice : b.records.deref.val = b.records.val := by
+        simp [Vec.deref, Slice.from, Slice.val, Aeneas.Data.ListN.ListN.from_to_inverse]
+      obtain ⟨out, ok, value⟩ := decode_records_read (version b.source) (version b.target)
+        b.records.deref p (by rw [slice]; exact packed) (by rw [slice]; exact runs)
+        (by rw [slice]; exact room)
+      exact ⟨_, out, rfl, ok, value⟩
   · intro U F cb widths b runs start projects packed room hs ht hc
     obtain ⟨out, endChanged, run, result⟩ :=
       buildAppend cb widths runs b projects b.records b.changed start 0 runs.val rfl room hs ht hc
